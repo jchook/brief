@@ -1,0 +1,81 @@
+# vim: set ft=nginx
+server {
+  listen 80;
+  listen [::]:80;
+  return 301 https://${APP_HOST}$request_uri;
+}
+
+server {
+  listen 443 ssl;
+  listen [::]:443 ssl;
+  ssl_certificate /etc/letsencrypt/live/${APP_HOST}/fullchain.pem;
+  ssl_certificate_key /etc/letsencrypt/live/${APP_HOST}/privkey.pem;
+  return 301 https://${APP_HOST}$request_uri;
+}
+
+server {
+	listen 443 ssl;
+	listen [::]:443 ssl;
+	server_name ${APP_HOST};
+
+	ssl_certificate /etc/letsencrypt/live/${APP_HOST}/fullchain.pem;
+	ssl_certificate_key /etc/letsencrypt/live/${APP_HOST}/privkey.pem;
+
+	# Harden SSL
+  ssl_protocols TLSv1.2 TLSv1.3;
+  ssl_ecdh_curve X25519:secp384r1;
+  ssl_ciphers "ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305";
+  ssl_prefer_server_ciphers on;
+
+  # Do not display nginx version
+  server_tokens off;
+
+	# TODO
+	# Harden browser against XSS
+	# add_header Content-Security-Policy "default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self'; style-src 'self'; font-src 'self';" always;
+	# add_header Feature-Policy "geolocation none; midi none; notifications none; push none; sync-xhr none; microphone none; camera none; magnetometer none; gyroscope none; speaker none; vibrate none; fullscreen self; payment none; usb none;";
+	add_header Referrer-Policy "no-referrer";
+	add_header Strict-Transport-Security "max-age=63072000; includeSubdomains" always;
+	add_header X-Content-Type-Options "nosniff" always;
+	add_header X-Frame-Options "SAMEORIGIN" always;
+	add_header X-XSS-Protection "1; mode=block" always;
+
+  # Compression
+  gzip on;
+  gzip_disable "msie6";
+  gzip_types text/plain text/css application/json application/javascript application/x-javascript text/xml application/xml application/xml+rss text/javascript;
+
+  # Media: images, icons, video, audio, HTC
+  location ~* \.(?:jpg|jpeg|gif|png|ico|cur|gz|svg|svgz|mp4|mp3|ogg|ogv|webm|htc|woff2|woff)$ {
+    expires 1M;
+    access_log off;
+    add_header Cache-Control "public";
+  }
+
+  # CSS and Javascript
+  location ~* \.(?:css|js)$ {
+    expires 1M;
+    access_log off;
+    add_header Cache-Control "public";
+  }
+
+  root /app/client/dist;
+  index index.html;
+
+  # Serve static files
+  location / {
+    try_files $uri $uri/ /index.html;
+  }
+
+  # Route to the API
+  location /v1/ {
+    # Don't expose the /v1 portion of the URL to the API
+    rewrite ^/v1/(.*)$ /$1 break;
+    proxy_pass http://api:3000/; # <-- trailing slash is important
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection 'upgrade';
+    proxy_set_header Host $host;
+    proxy_cache_bypass $http_upgrade;
+  }
+}

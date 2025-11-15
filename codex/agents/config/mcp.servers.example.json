@@ -1,0 +1,13 @@
+{
+  "servers": [
+    {
+      "name": "brave-news-search",
+      "command": "npx",
+      "args": ["-y", "@brave/brave-search-mcp-server", "--transport", "stdio", "--mode", "news"],
+      "env": {
+        "BRAVE_API_KEY": "YOUR_API_KEY_HERE"
+      },
+      "transport": "stdio"
+    }
+  ]
+}

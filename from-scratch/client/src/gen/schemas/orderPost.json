@@ -1,0 +1,1 @@
+{"type":"object","properties":{"name":{"type":"string","maxLength":255},"description":{"type":"string","maxLength":255},"location":{"type":"string","maxLength":127},"createdAt":{"type":"string"}},"required":["name","description","location"],"example":{"name":"Refinance Order","description":"Residential refinance of 123 Main St","location":"FL"},"x-readme-ref-name":"OrderPost"}
