@@ -18,7 +18,7 @@ for (const filePath of candidateEnvFiles) {
 
 export const env = {
   openAiApiKey: process.env.OPENAI_API_KEY ?? '',
-  researchModel: process.env.OPENAI_RESEARCH_MODEL ?? 'gpt-5.1-mini',
+  researchModel: process.env.OPENAI_RESEARCH_MODEL ?? 'gpt-5-mini',
   summaryModel: process.env.OPENAI_SUMMARY_MODEL ?? 'gpt-5.1',
   traceSource: process.env.TRACE_SOURCE ?? 'agents/openai',
   braveApiKey: process.env.BRAVE_API_KEY ?? '',

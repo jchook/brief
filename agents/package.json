@@ -5,9 +5,10 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "workflow": "bun run tsx src/index.ts",
-    "dev": "bun run tsx watch src/index.ts",
-    "typecheck": "bun run tsc --noEmit"
+    "workflow": "bun run src/index.ts",
+    "dev": "bun run --watch src/index.ts",
+    "typecheck": "bun run tsc --noEmit",
+    "equity": "bun run src/scripts/runEquityEntryWorkflow.ts"
   },
   "keywords": [
     "openai",

@@ -20,7 +20,7 @@ type CustomServerDefinition = {
   cacheToolsList?: boolean;
 };
 
-export function createMcpServers(): MCPServer[] {
+export async function createMcpServers(): Promise<MCPServer[]> {
   const servers: MCPServer[] = [];
 
   if (env.braveApiKey) {
@@ -45,6 +45,7 @@ export function createMcpServers(): MCPServer[] {
     }
   }
 
+  await connectServers(servers);
   return servers;
 }
 
@@ -97,6 +98,22 @@ function instantiateCustomServer(definition: CustomServerDefinition): MCPServer 
     url: definition.url,
     cacheToolsList: definition.cacheToolsList ?? true,
   });
+}
+
+async function connectServers(servers: MCPServer[]): Promise<void> {
+  for (const server of servers) {
+    try {
+      await server.connect();
+    } catch (error) {
+      console.error(`Failed to initialize MCP server ${server.name}:`, error);
+      try {
+        await server.close();
+      } catch (closeError) {
+        console.warn(`Failed to close MCP server ${server.name} after initialization error:`, closeError);
+      }
+      throw error;
+    }
+  }
 }
 
 function loadCustomServerDefinitions(): CustomServerDefinition[] {
