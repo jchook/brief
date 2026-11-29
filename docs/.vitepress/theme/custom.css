@@ -1,0 +1,226 @@
+/* Brief — brand and documentation theme */
+
+:root {
+  /* Brand */
+  --brief-brass: #B18A54;
+  --brief-bronze: #655039;
+  --brief-charcoal: #272C2B;
+  --brief-parchment: #F3F0E9;
+  --brief-stone: #D9D1C3;
+
+  /* Brand accents */
+  --vp-c-brand-1: #86632F;
+  --vp-c-brand-2: #79582B;
+  --vp-c-brand-3: #655039;
+  --vp-c-brand-soft: rgba(177, 138, 84, 0.14);
+
+  /* Surfaces */
+  --vp-c-bg: #F9F7F2;
+  --vp-c-bg-alt: #F0ECE3;
+  --vp-c-bg-elv: #FFFFFF;
+  --vp-c-bg-soft: #ECE8DF;
+
+  /* Typography */
+  --vp-c-text-1: #272C2B;
+  --vp-c-text-2: #595D55;
+  --vp-c-text-3: #716B60;
+
+  /* Borders */
+  --vp-c-border: #CEC6B8;
+  --vp-c-divider: #DCD5C8;
+  --vp-c-gutter: #E5DFD3;
+
+  /* Neutrals */
+  --vp-c-default-1: #595D55;
+  --vp-c-default-2: #D9D1C3;
+  --vp-c-default-3: #ECE8DF;
+  --vp-c-default-soft: rgba(39, 44, 43, 0.06);
+
+  /* Success */
+  --vp-c-green-1: #426B50;
+  --vp-c-green-2: #527B60;
+  --vp-c-green-3: #365A42;
+  --vp-c-green-soft: rgba(66, 107, 80, 0.10);
+
+  /* Warning */
+  --vp-c-yellow-1: #956522;
+  --vp-c-yellow-2: #A77530;
+  --vp-c-yellow-3: #80531B;
+  --vp-c-yellow-soft: rgba(177, 138, 84, 0.16);
+
+  /* Danger */
+  --vp-c-red-1: #A4483D;
+  --vp-c-red-2: #B6594D;
+  --vp-c-red-3: #8E382E;
+  --vp-c-red-soft: rgba(164, 72, 61, 0.10);
+
+  /* Information */
+  --brief-info: #476D80;
+  --brief-info-soft: rgba(71, 109, 128, 0.10);
+
+  --vp-custom-block-info-bg: var(--brief-info-soft);
+  --vp-custom-block-info-border: var(--brief-info);
+  --vp-c-tip-1: var(--vp-c-green-1);
+  --vp-c-tip-soft: var(--vp-c-green-soft);
+  --vp-nav-logo-height: 34px;
+  --brief-link-hover: var(--brief-bronze);
+
+  /* Navigation */
+  --vp-nav-bg-color: var(--vp-c-bg);
+  --vp-sidebar-bg-color: var(--vp-c-bg-alt);
+  --vp-local-nav-bg-color: var(--vp-c-bg);
+
+  /* Code */
+  --vp-code-color: #655039;
+  --vp-code-bg: #ECE8DF;
+  --vp-code-block-bg: #ECE8DF;
+  --vp-code-block-divider-color: #DCD5C8;
+  --vp-code-line-highlight-color: rgba(177, 138, 84, 0.13);
+  --vp-code-copy-code-bg: #F9F7F2;
+  --vp-code-copy-code-hover-bg: #F0ECE3;
+
+  /* Primary buttons */
+  --vp-button-brand-border: transparent;
+  --vp-button-brand-text: #F9F7F2;
+  --vp-button-brand-bg: #86632F;
+  --vp-button-brand-hover-border: transparent;
+  --vp-button-brand-hover-text: #FFFFFF;
+  --vp-button-brand-hover-bg: #655039;
+  --vp-button-brand-active-bg: #54412E;
+
+  /* Search */
+  --vp-local-search-bg: var(--vp-c-bg-elv);
+  --vp-local-search-result-bg: var(--vp-c-bg);
+  --vp-local-search-result-border: var(--vp-c-divider);
+  --vp-local-search-result-selected-bg: var(--vp-c-bg-soft);
+  --vp-local-search-result-selected-border: var(--vp-c-brand-1);
+  --vp-local-search-highlight-bg: #B18A54;
+  --vp-local-search-highlight-text: #272C2B;
+
+  /* Home page */
+  --vp-home-hero-name-color: #655039;
+  --vp-home-hero-name-background: none;
+  --vp-home-hero-image-background-image: none;
+  --vp-home-hero-image-filter: none;
+
+  /* Selection */
+  --brief-selection-bg: #E3CFAC;
+  --brief-selection-text: #272C2B;
+}
+
+.dark {
+  --brief-link-hover: #E5C696;
+  /* Brand accents */
+  --vp-c-brand-1: #D2AC73;
+  --vp-c-brand-2: #C49B63;
+  --vp-c-brand-3: #B18A54;
+  --vp-c-brand-soft: rgba(177, 138, 84, 0.16);
+
+  /* Surfaces */
+  --vp-c-bg: #1B1F1E;
+  --vp-c-bg-alt: #222725;
+  --vp-c-bg-elv: #2C322F;
+  --vp-c-bg-soft: #272D2B;
+
+  /* Typography */
+  --vp-c-text-1: #EAE6DC;
+  --vp-c-text-2: #BFC3B9;
+  --vp-c-text-3: #A6A79D;
+
+  /* Borders */
+  --vp-c-border: #48504B;
+  --vp-c-divider: #383F3B;
+  --vp-c-gutter: #151817;
+
+  /* Neutrals */
+  --vp-c-default-1: #BFC3B9;
+  --vp-c-default-2: #48504B;
+  --vp-c-default-3: #383F3B;
+  --vp-c-default-soft: rgba(234, 230, 220, 0.07);
+
+  /* Success */
+  --vp-c-green-1: #8AB795;
+  --vp-c-green-2: #709D7C;
+  --vp-c-green-3: #426B50;
+  --vp-c-green-soft: rgba(138, 183, 149, 0.12);
+
+  /* Warning */
+  --vp-c-yellow-1: #DFB36B;
+  --vp-c-yellow-2: #C49B63;
+  --vp-c-yellow-3: #956522;
+  --vp-c-yellow-soft: rgba(223, 179, 107, 0.12);
+
+  /* Danger */
+  --vp-c-red-1: #E38E7E;
+  --vp-c-red-2: #CA7465;
+  --vp-c-red-3: #A4483D;
+  --vp-c-red-soft: rgba(227, 142, 126, 0.12);
+
+  /* Information */
+  --brief-info: #8CB6C9;
+  --brief-info-soft: rgba(140, 182, 201, 0.12);
+
+  /* Code */
+  --vp-code-color: #D2AC73;
+  --vp-code-bg: #272D2B;
+  --vp-code-block-bg: #272D2B;
+  --vp-code-block-divider-color: #383F3B;
+  --vp-code-line-highlight-color: rgba(177, 138, 84, 0.12);
+  --vp-code-copy-code-bg: #272D2B;
+  --vp-code-copy-code-hover-bg: #383F3B;
+
+  /* Primary buttons */
+  --vp-button-brand-text: #1B1F1E;
+  --vp-button-brand-bg: #D2AC73;
+  --vp-button-brand-hover-text: #1B1F1E;
+  --vp-button-brand-hover-bg: #E5C696;
+  --vp-button-brand-active-bg: #C49B63;
+
+  /* Search */
+  --vp-local-search-highlight-bg: #D2AC73;
+  --vp-local-search-highlight-text: #1B1F1E;
+
+  /* Home page */
+  --vp-home-hero-name-color: #D2AC73;
+
+  /* Selection */
+  --brief-selection-bg: #655039;
+  --brief-selection-text: #F3F0E9;
+}
+
+/* Shared refinements */
+
+::selection {
+  background: var(--brief-selection-bg);
+  color: var(--brief-selection-text);
+}
+
+.vp-doc a:hover {
+  color: var(--brief-link-hover);
+}
+
+:focus-visible {
+  outline: 2px solid var(--vp-c-brand-1);
+  outline-offset: 3px;
+}
+
+
+.VPNavBarTitle .title {
+  font-weight: 650;
+  font-size: 21px;
+  letter-spacing: -0.04em;
+}
+
+.vp-doc h1 {
+  font-weight: 600;
+  letter-spacing: -0.035em;
+}
+
+.vp-doc h2 {
+  font-weight: 600;
+}
+
+.vp-doc div[class*="language-"] {
+  border-block: 1px solid var(--vp-c-divider);
+  border-radius: 3px;
+}
