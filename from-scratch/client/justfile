@@ -1,7 +1,0 @@
-gen:
-  cd ../server && just gen
-  ./node_modules/.bin/kubb
-
-up:
-  bun dev
-
