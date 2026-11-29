@@ -29,6 +29,12 @@
   "scripts": {
     "test:unit": "bun test ./tests/unit",
     "test:int": "bun test ./tests/int",
-    "test:e2e": "bun test ./tests/e2e"
+    "test:e2e": "bun test ./tests/e2e",
+    "site": "vitepress dev docs",
+    "site:build": "vitepress build docs",
+    "site:preview": "vitepress preview docs"
+  },
+  "devDependencies": {
+    "vitepress": "^1.6.4"
   }
 }
