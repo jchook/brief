@@ -27,15 +27,15 @@ Run `brief --help` to check that your shell can find the command.
 Choose a short name and describe the work you want the assistant to do.
 
 ```sh
-brief create trails "Keep a guide to local trails I can reach by bus."
+brief create trainer "Each week, adjust my workout plan based on what I logged."
 ```
 
-Brief opens an interactive session. The assistant asks what belongs in the guide and which decisions you want to review. It writes the agreed instructions to `AGENTS.md` in the new project directory.
+Brief opens an interactive session. The assistant asks what you’re training for, how many days you can train, and where you’ll record your workouts. It writes the agreed instructions to `AGENTS.md` in the new project directory.
 
 ## Return to the project
 
 - **Check progress.** Run `brief ls` to see the project’s status, next action, and directory.
-- **Run one session.** Run `brief run trails` to have the assistant pick up from its handoff.
+- **Run one session.** Run `brief run trainer` to have the assistant pick up from its handoff.
 - **Work together.** Open the project directory shown by `brief ls` and run `omp` there.
 
 To run sessions automatically, [set up the scheduler](./scheduling.md).

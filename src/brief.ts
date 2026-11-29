@@ -71,9 +71,9 @@ const cli = new Command()
   .description(`Work on long-term projects with an AI assistant.
 
 Get started
-  brief create trails "Find local trails I can reach by bus."
+  brief create trainer "Each week, adjust my workout plan based on what I logged."
   brief ls                    # See project status and next steps
-  brief run trails            # Run one session now
+  brief run trainer           # Run one session now
   brief serve -d              # Start the scheduler in the background`)
   .globalOption("--color", "Force styled output, even when stdout is redirected.")
   .globalOption("--no-color", "Disable styled output.")

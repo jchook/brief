@@ -25,7 +25,7 @@ New projects get a weekly review on Monday at 9 am in the timezone where you cre
    cron = "0 9 * * MON"
    timezone = "America/New_York"
    tolerance = "2h"
-   note = "Check trail closures and update the guide."
+   note = "Review last week’s workout log and update this week’s plan."
    ```
 
 3. Run `brief schedule reload` from that directory. Brief applies the file and prints the next scheduled time.
@@ -37,7 +37,7 @@ To clear all recurring schedules, empty the file and reload it. The assistant ca
 From the project directory, tell Brief when to start and what the assistant should do.
 
 ```sh
-brief wake --after 24h --tolerance 15m --note "Check whether the trail reopened."
+brief wake --after 24h --tolerance 15m --note "Read my notes from the first session and adjust the next workout if needed."
 ```
 
 This requests a session 24 hours from now. It can start up to 15 minutes late. The default tolerance is one minute. Once a session starts, the tolerance no longer applies.

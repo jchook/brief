@@ -16,18 +16,18 @@ In a terminal, `brief ls` groups the status, next action, and path under each pr
 If the directory already contains an `AGENTS.md`, register it in place.
 
 ```sh
-brief add /path/to/trails
+brief add /path/to/trainer
 ```
 
-Use the directory name to start a session, for example `brief run trails`. If two registered directories share a name, Brief uses the first one in the registry.
+Use the directory name to start a session, for example `brief run trainer`. If two registered directories share a name, Brief uses the first one in the registry.
 
 ## Choose how to create a project
 
 | When you have… | Command |
 | --- | --- |
-| An idea to discuss with the assistant | `brief create trails "Keep a local trail guide"` |
-| A defined objective, ready to work on | `brief init trails "Update the trail guide every Monday"` |
-| An open assistant session for the interview | `brief create --prepare trails` |
+| An idea to discuss with the assistant | `brief create trainer "Help me build a workout routine I can stick to."` |
+| A defined objective, ready to work on | `brief init trainer "Every Monday, review my workout log and adjust this week’s plan."` |
+| An open assistant session for the interview | `brief create --prepare trainer` |
 
 With `--prepare`, Brief writes the intake files and prints the project path. Open that directory in your session and ask the assistant to follow `AGENTS.md`.
 

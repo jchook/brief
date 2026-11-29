@@ -19,7 +19,7 @@ Start the daemon with `brief serve -d`. The assistant connects to it through a l
 3. Set `BRIEF_TELEGRAM_OWNERS` in the same shell. Use the path from step 1 and the Telegram chat ID of each recipient. Put quotes around each ID.
 
    ```sh
-   export BRIEF_TELEGRAM_OWNERS='{"/home/me/projects/trails":["123456789"]}'
+   export BRIEF_TELEGRAM_OWNERS='{"/home/me/projects/portfolio":["123456789"]}'
    ```
 
 4. If the daemon is already running, stop it with `brief serve stop`. Start it from the configured shell with `brief serve -d`.
@@ -29,7 +29,7 @@ Start the daemon with `brief serve -d`. The assistant connects to it through a l
 Run this command in the project directory to queue a message for its owners.
 
 ```sh
-brief alert "Trail closure" "The north entrance is closed through Friday."
+brief alert "Dividend suspended" "A company on your watchlist suspended its dividend. Review the announcement before your next trade."
 ```
 
 Run `brief deliveries` to check whether the message was sent. The assistant can queue an alert with the `alert_owner` tool.
