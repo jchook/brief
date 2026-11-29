@@ -5,9 +5,11 @@ import { protocol } from "./service-protocol.ts";
 
 export async function mcp(project?: string) {
   const server = new McpServer({ name: "brief", version: "0.1.0" });
+
   async function reply(result: Promise<unknown>) {
     return { content: [{ type: "text" as const, text: JSON.stringify(await result) }] };
   }
+
   server.registerTool(
     "schedule_wakeup",
     {
@@ -17,6 +19,7 @@ export async function mcp(project?: string) {
     },
     (args) => reply(request("wake", args, project)),
   );
+
   server.registerTool(
     "set_schedule",
     {
@@ -25,6 +28,7 @@ export async function mcp(project?: string) {
     },
     (args) => reply(request("set_schedule", args, project)),
   );
+
   server.registerTool(
     "reload_schedule",
     {
@@ -33,6 +37,7 @@ export async function mcp(project?: string) {
     },
     (args) => reply(request("reload", args, project)),
   );
+
   server.registerTool(
     "list_wakeups",
     {
@@ -41,6 +46,7 @@ export async function mcp(project?: string) {
     },
     (args) => reply(request("list", args, project)),
   );
+
   server.registerTool(
     "cancel_wakeups",
     {
@@ -49,6 +55,7 @@ export async function mcp(project?: string) {
     },
     (args) => reply(request("cancel", args, project)),
   );
+
   server.registerTool(
     "list_missed_wakeups",
     {
@@ -57,6 +64,7 @@ export async function mcp(project?: string) {
     },
     (args) => reply(request("missed", args, project)),
   );
+
   server.registerTool(
     "acknowledge_missed",
     {
@@ -65,6 +73,7 @@ export async function mcp(project?: string) {
     },
     (args) => reply(request("ack", args, project)),
   );
+
   server.registerTool(
     "alert_owner",
     {
@@ -73,5 +82,6 @@ export async function mcp(project?: string) {
     },
     (args) => reply(request("alert", args, project)),
   );
+
   await server.connect(new StdioServerTransport());
 }

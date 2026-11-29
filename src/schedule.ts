@@ -28,7 +28,9 @@ export const schedule = z
   })
   .strict();
 export type Schedule = z.infer<typeof schedule>;
+
 const config = z.object({ schedule: z.array(schedule).default([]) }).strict();
+
 export function next(s: Schedule, from: number) {
   duration(s.tolerance);
   new Intl.DateTimeFormat("en", { timeZone: s.timezone });
@@ -37,6 +39,7 @@ export function next(s: Schedule, from: number) {
   if (!date) throw new Error(`Schedule ${s.name} has no next occurrence.`);
   return date.getTime();
 }
+
 export function parseConfig(text: string) {
   const schedules = config.parse(Bun.TOML.parse(text)).schedule;
   if (new Set(schedules.map((s) => s.name)).size !== schedules.length)
@@ -44,6 +47,7 @@ export function parseConfig(text: string) {
   for (const s of schedules) next(s, Date.now());
   return schedules;
 }
+
 export function serialize(schedules: Schedule[]) {
   return schedules
     .map(
@@ -56,6 +60,7 @@ export function serialize(schedules: Schedule[]) {
     )
     .join("\n");
 }
+
 export function weekly() {
   return serialize([
     {

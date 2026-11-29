@@ -25,14 +25,17 @@ export function createScheduler(
     CREATE INDEX IF NOT EXISTS wake_state ON wakes(state,at);
     CREATE TABLE IF NOT EXISTS rules(dir TEXT,name TEXT,spec TEXT NOT NULL,due INTEGER NOT NULL,PRIMARY KEY(dir,name));
     UPDATE wakes SET state='uncertain',detail='Daemon stopped during invocation' WHERE state='running';`);
+
   const addWake = db.query(
     "INSERT OR IGNORE INTO wakes(id,dir,at,deadline,note,rule,state) VALUES(?,?,?,?,?,?,'pending')",
   );
   const change = db.query("UPDATE wakes SET state=?,detail=? WHERE id=?");
   const rules = db.query<Rule, [string]>("SELECT * FROM rules WHERE dir=? ORDER BY name");
   const wake = db.query<Wake, [string]>("SELECT * FROM wakes WHERE id=?");
+
   function apply(dir: string, specs: Schedule[]) {
     db.transaction(() => {
+      // Cancel pending wake-ups when their rule changes or disappears.
       for (const old of rules.all(dir)) {
         const replacement = specs.find((s) => s.name === old.name);
         if (replacement && JSON.stringify(replacement) === old.spec) continue;
@@ -42,6 +45,7 @@ export function createScheduler(
         );
         if (!replacement) db.run("DELETE FROM rules WHERE dir=? AND name=?", [dir, old.name]);
       }
+
       for (const s of specs)
         db.run(
           `INSERT INTO rules VALUES(?,?,?,?)
@@ -49,15 +53,18 @@ export function createScheduler(
           [dir, s.name, JSON.stringify(s), next(s, clock())],
         );
     })();
+
     return rules
       .all(dir)
       .map((r) => ({ ...JSON.parse(r.spec), next: new Date(r.due).toISOString() }));
   }
+
   function advanceRules(now: number) {
     db.transaction(() => {
       for (const r of db.query<Rule, [number]>("SELECT * FROM rules WHERE due<=?").all(now)) {
         const s: Schedule = JSON.parse(r.spec);
         let due = r.due;
+
         // Bound work per tick after a long outage.
         for (let i = 0; due <= now && i < 100; i++) {
           addWake.run(
@@ -82,6 +89,8 @@ export function createScheduler(
       "UPDATE wakes SET state='missed',detail='Start window expired' WHERE state='pending' AND deadline<?",
       [now],
     );
+
+    // Only the oldest pending wake-up in each idle project can start.
     return db
       .query<Wake, [number, number]>(
         `SELECT * FROM wakes w WHERE state='pending' AND at<=? AND retry_at<=?
@@ -112,8 +121,10 @@ export function createScheduler(
         change.run("missed", "Start window expired", id);
         return;
       }
+
       fd = projectLock(row.dir, lockHome);
       if (fd === null) return; // Another launcher holds the lock. Reconsider next tick.
+
       const missed = db
         .query<{ n: number }, [string]>(
           "SELECT count(*) AS n FROM wakes WHERE dir=? AND state='missed' AND reviewed=0",
@@ -124,12 +135,14 @@ export function createScheduler(
         change.run("missed", "Start window expired", id);
         return;
       }
+
       change.run("running", null, id);
       const child = startHarness(row.dir, prompt, fd);
       spawned = true;
       const code = await child.exited;
       change.run(code === 0 ? "done" : "failed", `Harness exit ${code}`, id);
     } catch (e) {
+      // Retry launch failures. Once the harness starts, its outcome may be unknown.
       if (spawned) change.run("uncertain", errorText(e), id);
       else
         db.run(
@@ -141,5 +154,6 @@ export function createScheduler(
       if (fd !== null) closeSync(fd);
     }
   }
+
   return { apply, scheduleWake, due, execute };
 }

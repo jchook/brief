@@ -18,8 +18,10 @@ async function scaffold(dir: string, instructions: string, handoff: string, stat
   const existing = (await catalog()).get(basename(dir));
   if (existing) throw new Error(`Project already exists at ${existing}`);
   await mkdir(projects, { recursive: true });
+
   // Reserve the name before writing so a second init cannot replace project records.
   await mkdir(dir);
+
   await Promise.all(["research", "reports"].map((folder) => mkdir(join(dir, folder))));
   await writeFile(join(dir, "HANDOFF.md"), handoff);
   await writeFile(join(dir, "STATUS.md"), status);
@@ -28,6 +30,8 @@ async function scaffold(dir: string, instructions: string, handoff: string, stat
     instructions.trimEnd() + "\n\n" + basePromptReference + "\n",
   );
   await writeFile(join(dir, "brief.toml"), weekly());
+
+  // Configure the project’s MCP server for omp.
   await mkdir(join(dir, ".omp"));
   const mcp = { mcpServers: { brief: { command: "brief", args: ["mcp"] } } };
   await writeFile(join(dir, ".omp", "mcp.json"), JSON.stringify(mcp, null, 2) + "\n");
@@ -84,17 +88,21 @@ Get started
   .action(function () {
     this.showHelp();
   })
+
   .command("base-prompt", "Print the current shared instructions for a project session.")
   .action(async () => {
     process.stdout.write(await readBasePrompt());
   })
+
   .command("ls", "List projects and their current status.")
   .option("--json", "Print project records as a JSON array.")
   .action(listProjects)
+
   .command("add <path:file>", "Register an existing project directory.")
   .action(async (_, path) => {
     await register(path);
   })
+
   .command(
     "create <project:project> [idea:string]",
     "Work with your harness to define a project and its recurring procedure.",
@@ -106,6 +114,7 @@ Get started
         "Open a terminal for the project interview, or use --prepare to set up the project in an existing harness session.",
       );
     }
+
     const executable = prepare ? undefined : harnessExecutable();
     const dir = join(projects, name);
     const instructions = await readFile(join(import.meta.dir, "..", "onboarding.md"), "utf8");
@@ -122,6 +131,7 @@ Get started
       handoff + "\n",
       statusText("intake", "Project interview pending.", "Continue the interview with the owner."),
     );
+
     if (executable) {
       await manual(
         dir,
@@ -130,6 +140,7 @@ Get started
       );
     }
   })
+
   .command(
     "init <project:project> <objective:string>",
     "Create a project with a long-term objective.",
@@ -138,6 +149,7 @@ Get started
     if (!objective.trim()) throw new Error("Provide a non-empty objective.");
     await init(name, join(projects, name), objective.trim());
   })
+
   .command(
     "run <project:string:projects> [note:string]",
     "Start a non-interactive harness session in a project.",
@@ -148,6 +160,7 @@ Get started
     if (!dir) throw new Error(`Unknown project "${name}". See brief ls.`);
     await manual(dir, note);
   })
+
   .command(
     "serve",
     new Command()
@@ -158,23 +171,29 @@ Get started
         if (detach) show(await service.detach());
         else await service.serve();
       })
+
       .command("status", "Show daemon status.")
       .action(async () => show(await request("status")))
+
       .command("stop", "Stop the daemon.")
       .action(async () => show(await request("stop"))),
   )
+
   .command("mcp", "Expose project tools over MCP stdio.")
   .option("--project <path:file>", "Bind to a registered project directory.")
   .action(async ({ project }) => {
     await (await import("./mcp.ts")).mcp(project);
   })
+
   .command(
     "schedule",
     new Command()
       .description("Manage recurring project schedules.")
+
       .command("reload", "Apply brief.toml and print the next occurrences.")
       .action(async () => show(await request("reload"))),
   )
+
   .command(
     "wake",
     new Command()
@@ -186,22 +205,29 @@ Get started
       .action(async ({ at, after, tolerance, note }) =>
         show(await request("wake", { at, after, tolerance, note })),
       )
+
       .command("ls", "List wake-ups.")
       .action(async () => show(await request("list")))
+
       .command("missed", "List unreviewed missed work.")
       .action(async () => show(await request("missed")))
+
       .command("ack <ids...:string>", "Acknowledge missed work.")
       .action(async (_, ...ids) => show(await request("ack", { ids })))
+
       .command("cancel <ids...:string>", "Cancel pending work.")
       .action(async (_, ...ids) => show(await request("cancel", { ids }))),
   )
+
   .command(
     "alert <subject:string> <body:string>",
     "Queue an urgent message for the project owners.",
   )
   .action(async (_, subject, body) => show(await request("alert", { subject, body })))
+
   .command("deliveries", "Show outbound alert delivery status.")
   .action(async () => show(await request("deliveries")))
+
   .command("completions", new CompletionsCommand());
 
 try {

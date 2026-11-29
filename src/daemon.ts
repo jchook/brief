@@ -33,6 +33,7 @@ export async function detach() {
   });
   closeSync(fd);
   child.unref();
+
   for (let i = 0; i < 100; i++) {
     const status = await request("status").catch(() => null);
     if (status?.pid === child.pid) return status;
@@ -45,26 +46,32 @@ export async function detach() {
 export async function serve() {
   const lock = tryLock("daemon");
   if (lock === null) throw new Error("A Brief daemon already holds the service lock.");
+
   mkdirSync(socketDir, { recursive: true, mode: 0o700 });
   const socketStat = lstatSync(socketDir);
   if (!socketStat.isDirectory() || socketStat.uid !== process.getuid!() || socketStat.mode & 0o077)
     throw new Error("Brief socket directory must be private and owned by the current user.");
   if (existsSync(socket)) unlinkSync(socket);
+
   const db = new Database(join(home, "scheduler.sqlite"), { create: true, strict: true });
   const scheduler = createScheduler(db);
   db.exec(`CREATE TABLE IF NOT EXISTS deliveries(id TEXT PRIMARY KEY,dir TEXT,recipient TEXT,body TEXT,state TEXT,
       tries INTEGER DEFAULT 0,due INTEGER,detail TEXT);
     UPDATE deliveries SET state='uncertain' WHERE state='sending';`);
+
   const known = new Set<string>();
+
   function apply(dir: string, specs: Schedule[]) {
     const result = scheduler.apply(dir, specs);
     known.add(dir);
     return result;
   }
+
   function reload(dir: string) {
     const file = join(dir, "brief.toml");
     return apply(dir, existsSync(file) ? parseConfig(readFileSync(file, "utf8")) : []);
   }
+
   async function discover() {
     const registered = new Set<string>();
     for (const path of (await catalog()).values()) {
@@ -76,6 +83,8 @@ export async function serve() {
         console.error(path, errorText(e));
       }
     }
+
+    // Cancel pending work for projects that have left the catalog.
     const saved = db
       .query<{ dir: string }, []>(
         "SELECT dir FROM rules UNION SELECT dir FROM wakes WHERE state='pending'",
@@ -91,8 +100,10 @@ export async function serve() {
         );
       }
   }
+
   await discover();
   const activations = openActivationQueue(join(home, "queue.sqlite"), scheduler);
+
   async function deliver() {
     const item = db
       .query<{ id: string; recipient: string; body: string; tries: number }, [number]>(
@@ -100,6 +111,7 @@ export async function serve() {
       )
       .get(Date.now());
     if (!item) return;
+
     db.run("UPDATE deliveries SET state='sending',tries=tries+1 WHERE id=?", [item.id]);
     try {
       const res = await fetch(
@@ -127,7 +139,9 @@ export async function serve() {
       );
     }
   }
+
   let stopping = false;
+
   async function handle(action: string, args: unknown, project: string) {
     if (action === "status")
       return {
@@ -138,36 +152,46 @@ export async function serve() {
           .query<{ n: number }, []>("SELECT count(*) AS n FROM wakes WHERE state='running'")
           .get()!.n,
       };
+
     if (action === "stop") {
       stopping = true;
       return { stopping: true };
     }
+
+    // The remaining requests need a registered project.
     const dir = realpathSync(project);
     const paths = await catalog();
     if (![...paths.values()].some((p) => existsSync(p) && realpathSync(p) === dir))
       throw new Error("Run this command in a registered project directory.");
+
     switch (action) {
       case "reload":
         return reload(dir);
+
       case "set_schedule": {
         const s = schedule.parse(args);
         next(s, Date.now());
         const file = join(dir, "brief.toml");
         const specs = existsSync(file) ? parseConfig(readFileSync(file, "utf8")) : [];
         const updated = [...specs.filter((other) => other.name !== s.name), s];
+
         const tmp = file + "." + crypto.randomUUID();
         writeFileSync(tmp, serialize(updated), { flag: "wx" });
         renameSync(tmp, file);
         return apply(dir, updated);
       }
+
       case "wake":
         return scheduler.scheduleWake(dir, args);
+
       case "list":
         return db.query("SELECT * FROM wakes WHERE dir=? ORDER BY at DESC").all(dir);
+
       case "missed":
         return db
           .query("SELECT * FROM wakes WHERE dir=? AND state='missed' AND reviewed=0 ORDER BY at")
           .all(dir);
+
       case "ack":
       case "cancel": {
         const { ids } = protocol[action].input.parse(args);
@@ -176,14 +200,17 @@ export async function serve() {
             ? "UPDATE wakes SET reviewed=1 WHERE dir=? AND id=? AND state='missed' AND reviewed=0"
             : "UPDATE wakes SET state='cancelled' WHERE dir=? AND id=? AND state='pending'",
         );
+
         return db.transaction(() => ({
           changed: ids.reduce((count, id) => count + stmt.run(dir, id).changes, 0),
         }))();
       }
+
       case "deliveries":
         return db
           .query("SELECT id,state,tries,detail FROM deliveries WHERE dir=? ORDER BY rowid DESC")
           .all(dir);
+
       case "alert": {
         const { subject, body } = protocol.alert.input.parse(args);
         const owners = JSON.parse(process.env.BRIEF_TELEGRAM_OWNERS || "{}")[dir];
@@ -194,9 +221,11 @@ export async function serve() {
         const recipients = z.array(z.string().min(1)).parse(owners);
         if (!process.env.BRIEF_TELEGRAM_TOKEN)
           throw new Error("Configure BRIEF_TELEGRAM_TOKEN before sending alerts.");
+
         const message = subject + "\n\n" + body;
         if (message.length > 4096)
           throw new Error("Telegram messages must fit in 4096 characters.");
+
         return db.transaction(() =>
           [...new Set(recipients)].map((recipient) => {
             const id = crypto.randomUUID();
@@ -208,6 +237,7 @@ export async function serve() {
           }),
         )();
       }
+
       default:
         throw new Error("Unknown daemon request.");
     }
@@ -226,13 +256,17 @@ export async function serve() {
       }
     },
   });
+
   process.on("SIGTERM", () => {
     stopping = true;
   });
   process.on("SIGINT", () => {
     stopping = true;
   });
+
   console.log(`Brief listening on ${socket}`);
+
+  // Refresh the catalog periodically and send one alert at a time.
   let discovery = Date.now();
   let delivery: Promise<void> | undefined;
   while (!stopping) {
@@ -241,6 +275,7 @@ export async function serve() {
         await discover();
         discovery = Date.now();
       }
+
       await activations.dispatch();
       if (!delivery)
         delivery = deliver()
@@ -253,6 +288,8 @@ export async function serve() {
     }
     await sleep(250);
   }
+
+  // Wait for active work before closing the database.
   await server.stop();
   await activations.close();
   await delivery;

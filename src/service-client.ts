@@ -31,6 +31,7 @@ export async function request(
   } catch {
     throw new Error("Brief daemon is offline. Start it with brief serve.");
   }
+
   const result: unknown = await response.json();
   if (!response.ok) {
     const message = result && typeof result === "object" && "error" in result && result.error;
@@ -38,6 +39,8 @@ export async function request(
       typeof message === "string" ? message : `Daemon request failed (HTTP ${response.status}).`,
     );
   }
+
   return protocol[action].result.parse(result);
 }
+
 export const show = (value: unknown) => console.log(JSON.stringify(value, null, 2));

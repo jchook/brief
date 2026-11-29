@@ -2,15 +2,18 @@ import { z } from "zod";
 import { schedule } from "./schedule.ts";
 
 const empty = z.strictObject({});
+
 export const wakeInput = z.object({
   at: z.iso.datetime({ offset: true }).optional(),
   after: z.string().optional(),
   note: z.string().trim().min(1),
   tolerance: z.string().default("1m"),
 });
+
 const ids = z.object({ ids: z.array(z.string()).nonempty() });
 const changed = z.object({ changed: z.number() });
 const schedules = z.array(schedule.extend({ next: z.string() }));
+
 const wakes = z.array(
   z.object({
     id: z.string(),
@@ -33,8 +36,10 @@ export const protocol = {
     result: z.object({ pid: z.number(), home: z.string(), log: z.string(), running: z.number() }),
   },
   stop: { input: empty, result: z.object({ stopping: z.literal(true) }) },
+
   reload: { input: empty, result: schedules },
   set_schedule: { input: schedule, result: schedules },
+
   wake: {
     input: wakeInput,
     result: z.object({ id: z.string(), at: z.string(), latestStart: z.string() }),
@@ -43,6 +48,7 @@ export const protocol = {
   missed: { input: empty, result: wakes },
   ack: { input: ids, result: changed },
   cancel: { input: ids, result: changed },
+
   deliveries: {
     input: empty,
     result: z.array(

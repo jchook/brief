@@ -22,6 +22,7 @@ export function tryLock(key: string, lockHome = home) {
 }
 
 export const projectLock = (dir: string, lockHome = home) => tryLock(realpathSync(dir), lockHome);
+
 export function harnessExecutable() {
   const name = process.env.BRIEF_HARNESS || "omp";
   const path = Bun.which(name);

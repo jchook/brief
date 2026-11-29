@@ -59,6 +59,8 @@ export async function catalog() {
     scan(projects),
     scan(join(import.meta.dir, "..", "projects")),
   ]);
+
+  // When names overlap, prefer registered paths, then projects in the Brief home.
   for (const group of groups) {
     for (const dir of group) {
       const name = basename(dir);
@@ -73,11 +75,13 @@ export async function register(path: string) {
   if (/[\r\n]/.test(dir) || !basename(dir)) throw new Error("Invalid project path.");
   if (!(await stat(join(dir, "AGENTS.md"))).isFile())
     throw new Error(`Expected AGENTS.md in ${dir}`);
+
   const registered = await registeredPaths();
   if (!registered.includes(dir)) {
     await mkdir(home, { recursive: true });
     await appendFile(registry, "\n" + dir + "\n", { mode: 0o600 });
   }
+
   const winner = (await catalog()).get(basename(dir));
   console.log(
     winner === dir ? dir : `Registered ${dir}. The name currently resolves to ${winner}.`,
@@ -112,14 +116,17 @@ export async function listProjects({ json = false, color = process.stdout.isTTY 
     }
     records.push({ name, state, summary, next, path: dir });
   }
+
   if (json) {
     console.log(JSON.stringify(records, null, 2));
     return;
   }
+
   if (!records.length) {
     console.log("No projects yet. Use brief create or brief add.");
     return;
   }
+
   if (color) {
     const blocks = records.map(({ name, state, summary, next, path }) => {
       const lines = [`\x1b[1m${name}\x1b[0m  \x1b[36m${state}\x1b[0m`];
@@ -131,6 +138,7 @@ export async function listProjects({ json = false, color = process.stdout.isTTY 
     console.log(blocks.join("\n\n"));
     return;
   }
+
   const rows = [
     ["PROJECT", "STATE", "SUMMARY", "NEXT", "PATH"],
     ...records.map(({ name, state, summary, next, path }) => [name, state, summary, next, path]),

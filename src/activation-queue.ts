@@ -8,6 +8,8 @@ export function openActivationQueue(
   const options = { embedded: true, dataPath };
   const queue = new Queue<{ id: string }>("activations", options);
   const submitted = new Set<string>();
+
+  // Run different projects concurrently and one activation at a time per project.
   const worker = new Worker<{ id: string }>(
     "activations",
     async (job) => {
@@ -21,6 +23,7 @@ export function openActivationQueue(
     { ...options, concurrency: 8, group: { concurrency: 1 } },
   );
   worker.on("error", (e) => console.error("Queue worker:", e));
+
   async function dispatch() {
     for (const row of scheduler.due()) {
       if (submitted.has(row.id)) continue;
@@ -37,9 +40,11 @@ export function openActivationQueue(
       }
     }
   }
+
   async function close() {
     await worker.close();
     await queue.close();
   }
+
   return { dispatch, worker, close };
 }
