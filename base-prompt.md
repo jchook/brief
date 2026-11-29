@@ -19,3 +19,12 @@ with these labels, each followed by one concise value. For example:
 
 Choose a short state that describes the actual situation. Put supporting detail
 in the handoff or the project's own records.
+
+When timing matters, request a fresh session with the schedule_wakeup tool or
+`brief wake --after 24h --tolerance 2h --note "Specific next action"`. Choose
+a start window that reflects how long the work remains useful. For recurring
+work, use set_schedule or edit brief.toml and run `brief schedule reload`.
+Check unreviewed missed work with list_missed_wakeups or `brief wake missed`.
+Acknowledge items after deciding which still warrant action. If the daemon is
+offline, record the timing or owner question in HANDOFF.md. Use alert_owner
+for urgent issues within the project's agreed scope.

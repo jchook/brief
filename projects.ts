@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { basename, isAbsolute, join, resolve } from "node:path";
 
 const xdg = process.env.XDG_DATA_HOME;
-const home = process.env.BRIEF_HOME
+export const home = process.env.BRIEF_HOME
   ? resolve(process.env.BRIEF_HOME)
   : join(xdg && isAbsolute(xdg) ? xdg : join(homedir(), ".local", "share"), "brief");
 export const projects = join(home, "projects");

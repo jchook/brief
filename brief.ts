@@ -6,6 +6,10 @@ import { basename, join } from "node:path";
 
 import { catalog, listProjects, projects, register, statusText } from "./projects.ts";
 
+import { manual, harnessExecutable } from "./launch.ts";
+import { request, show } from "./service-client.ts";
+import { weekly } from "./schedule.ts";
+
 const basePromptReference = "At the start of each session, run `brief base-prompt` for current shared guidance unless its output is already in the activation prompt. If Brief is unavailable, continue using this file and HANDOFF.md.";
 const readBasePrompt = () => readFile(join(import.meta.dir, "base-prompt.md"), "utf8");
 
@@ -19,6 +23,10 @@ async function scaffold(dir: string, instructions: string, handoff: string, stat
   await writeFile(join(dir, "HANDOFF.md"), handoff);
   await writeFile(join(dir, "STATUS.md"), status);
   await writeFile(join(dir, "AGENTS.md"), instructions.trimEnd() + "\n\n" + basePromptReference + "\n");
+  await writeFile(join(dir, "brief.toml"), weekly());
+  await mkdir(join(dir, ".omp"));
+  const mcp = { mcpServers: { brief: { command: "brief", args: ["mcp"] } } };
+  await writeFile(join(dir, ".omp", "mcp.json"), JSON.stringify(mcp, null, 2) + "\n");
   console.log(dir);
 }
 
@@ -43,38 +51,17 @@ New project. Read the objective in AGENTS.md, then take the first useful step.
 `, statusText("ready", "Project objective recorded.", "Take the first step toward the objective."));
 }
 
-function harnessExecutable() {
-  const name = process.env.BRIEF_HARNESS || "omp";
-  const executable = Bun.which(name);
-  if (!executable) {
-    throw new Error(`Cannot find harness "${name}". Install it on PATH or set BRIEF_HARNESS to a compatible executable such as pi.`);
-  }
-  return executable;
-}
-
-async function launch(executable: string, dir: string, prompt: string, interactive: boolean) {
-  const args = interactive ? [prompt] : ["-p", prompt];
-  const child = Bun.spawn([executable, ...args], {
-    cwd: dir, stdin: interactive ? "inherit" : "ignore", stdout: "inherit", stderr: "inherit",
-  });
-  process.exitCode = await child.exited;
-}
-
-async function run(dir: string, note?: string) {
-  await readFile(join(dir, "AGENTS.md"), "utf8");
-  const prompt = [
-    "Review AGENTS.md and HANDOFF.md, then advance your project objective.",
-    "Current output of `brief base-prompt`:\n\n" + (await readBasePrompt()).trimEnd(),
-    note && `Activation note: ${note}`,
-  ].filter(Boolean).join("\n\n");
-  await launch(harnessExecutable(), dir, prompt, false);
-}
-
 const projectName = /^[a-z0-9][a-z0-9._-]*$/i;
 
 const cli = new Command()
   .name("brief")
-  .description("Create project directories and launch a harness to advance their objectives.")
+  .description(`Work on long-term projects with an AI assistant.
+
+Get started
+  brief create trails "Find local trails I can reach by bus."
+  brief ls                    # See project status and next steps
+  brief run trails            # Run one session now
+  brief serve -d              # Start the scheduler in the background`)
   .globalType("project", ({ value }) => {
     if (!projectName.test(value)) {
       throw new Error("Project names must start with a letter or digit and contain only letters, digits, dots, underscores, or hyphens.");
@@ -104,7 +91,7 @@ const cli = new Command()
     ].join("\n\n");
     await scaffold(dir, instructions, handoff + "\n", statusText("intake", "Project interview pending.", "Continue the interview with the owner."));
     if (executable) {
-      await launch(executable, dir, "Read AGENTS.md and HANDOFF.md. Begin the project interview with me.", true);
+      await manual(dir, "Read AGENTS.md and HANDOFF.md. Begin the project interview with me.", true);
     }
   })
   .command("init <project:project> <objective:string>", "Create a project with a long-term objective.")
@@ -117,8 +104,37 @@ const cli = new Command()
   .action(async (_, name, note) => {
     const dir = (await catalog()).get(name);
     if (!dir) throw new Error(`Unknown project "${name}". See brief ls.`);
-    await run(dir, note);
+    await manual(dir, note);
   })
+  .command("serve", new Command()
+    .description("Dispatch project wake-ups and owner alerts.")
+    .option("-d, --detach", "Start in the background.")
+    .action(async ({detach}) => {
+      const service = await import("./daemon.ts");
+      if (detach) show(await service.detach()); else await service.serve();
+    })
+    .command("status", "Show daemon status.").action(async () => show(await request("status")))
+    .command("stop", "Stop the daemon.").action(async () => show(await request("stop"))))
+  .command("mcp", "Expose project tools over MCP stdio.")
+    .option("--project <path:file>", "Bind to a registered project directory.")
+    .action(async ({project}) => { await (await import("./mcp.ts")).mcp(project); })
+  .command("schedule", new Command().description("Manage recurring project schedules.")
+    .command("reload", "Apply brief.toml and print the next occurrences.")
+    .action(async () => show(await request("reload"))))
+  .command("wake", new Command().description("Schedule and inspect project wake-ups.")
+    .option("--at <timestamp:string>", "Start time including timezone.")
+    .option("--after <duration:string>", "Delay such as 2h.")
+    .option("--tolerance <duration:string>", "Allowed lateness (default 1m).")
+    .option("--note <text:string>", "Instructions for this invocation.")
+    .action(async args => show(await request("wake",args)))
+    .command("ls", "List wake-ups.").action(async () => show(await request("list")))
+    .command("missed", "List unreviewed missed work.").action(async () => show(await request("missed")))
+    .command("ack <ids...:string>", "Acknowledge missed work.").action(async (_, ...ids) => show(await request("ack",{ids})))
+    .command("cancel <ids...:string>", "Cancel pending work.").action(async (_, ...ids) => show(await request("cancel",{ids}))))
+  .command("alert <subject:string> <body:string>", "Queue an urgent message for the project owners.")
+    .action(async (_, subject, body) => show(await request("alert",{subject,body})))
+  .command("deliveries", "Show outbound alert delivery status.")
+    .action(async () => show(await request("deliveries")))
   .command("completions", new CompletionsCommand());
 
 try {
