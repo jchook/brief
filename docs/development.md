@@ -2,14 +2,20 @@
 
 ## Run the tests
 
-Run `bun test` from the checkout for the full suite. To exercise one layer, use its script.
+From the repository root, run `bun test` for the full suite. To run one layer, choose the command that covers your change.
 
-| Command | What it exercises |
+| Command | Coverage |
 | --- | --- |
-| `bun run test:unit` | Duration limits and project schedule formatting. |
-| `bun run test:int` | The scheduler with temporary SQLite databases, an embedded bunqueue worker, real project locks, a controlled clock, and an in-process harness stand-in. |
-| `bun run test:e2e` | The CLI, MCP client, Unix socket, daemon, and worker against disposable projects. A shell fixture replaces OMP and the test simulates Telegram delivery. |
+| `bun run test:unit` | Individual rules such as duration limits and schedule formatting. |
+| `bun run test:int` | Scheduling with SQLite, project locks, and the queue worker. A controlled clock lets the tests advance time. |
+| `bun run test:e2e` | CLI and MCP requests through a running daemon, including recovery after a restart. |
 
-## Edit the documentation
+The integration and end-to-end tests use disposable projects. A test harness stands in for OMP, and Telegram delivery is simulated.
 
-Edit the Markdown files in `docs/` and run `bun run site` to preview changes. Run `bun run site:build` to check links and build the static site. The Pages workflow deploys the built site on pushes to `main`.
+## Preview a documentation change
+
+1. Edit the Markdown files in `docs/`.
+2. Run `bun run site` from the repository root. Open the local URL printed in the terminal to preview your edits.
+3. Run `bun run site:build` to build the site and check internal links.
+
+GitHub Pages publishes the site when changes reach `main`.

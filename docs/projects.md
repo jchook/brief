@@ -1,27 +1,44 @@
 # Manage projects
 
-A project’s directory name is the name you pass to `brief run`. You can move between sessions because the assistant records its work in files.
+Run `brief ls` to find a project’s name and directory. The directory holds the files each session uses to resume work.
 
-| File | What it contains |
+| File | What to look for |
 | --- | --- |
 | `AGENTS.md` | The objective, working procedure, and decisions that need your input. |
-| `HANDOFF.md` | What changed, where to find the work, and where the next session should start. |
-| `STATUS.md` | The state, summary, and next action shown by `brief ls`. |
+| `HANDOFF.md` | Recent work, relevant files, and where the next session should start. |
+| `STATUS.md` | The status and next action shown by `brief ls`. |
 | `brief.toml` | The project’s recurring schedules. |
 
-## Choose where to keep projects
+## Use an existing directory
 
-Brief creates projects in `~/.local/share/brief/projects` by default. If you set `XDG_DATA_HOME`, Brief uses its `brief/projects` subdirectory. Set `BRIEF_HOME` to override the Brief data directory, including the scheduler database. Use the same setting for the CLI and daemon.
-
-To register an existing directory that contains an `AGENTS.md`, run:
+If the directory already contains an `AGENTS.md`, register it in place.
 
 ```sh
-brief add /path/to/project
-brief ls
+brief add /path/to/trails
 ```
 
-The project stays where it is. Brief resolves duplicate names to the first matching registered path.
+Use the directory name to start a session, for example `brief run trails`. If two registered directories share a name, Brief uses the first one in the registry.
 
-## Start with an existing objective
+## Choose how to create a project
 
-Use `brief init trails "Keep the trail guide current"` if you already have a concrete objective. To do the project interview in an existing harness session, run `brief create --prepare trails` and open the generated project instructions there.
+| When you have… | Command |
+| --- | --- |
+| An idea to discuss with the assistant | `brief create trails "Keep a local trail guide"` |
+| A defined objective, ready to work on | `brief init trails "Update the trail guide every Monday"` |
+| An open assistant session for the interview | `brief create --prepare trails` |
+
+With `--prepare`, Brief writes the intake files and prints the project path. Open that directory in your session and ask the assistant to follow `AGENTS.md`.
+
+## Choose a storage location
+
+Brief uses the first applicable setting below. Set the same environment variables for the CLI and the scheduler so both use the same projects and database.
+
+| Setting | Where Brief creates projects |
+| --- | --- |
+| `BRIEF_HOME` | `$BRIEF_HOME/projects` |
+| `XDG_DATA_HOME` (absolute path) | `$XDG_DATA_HOME/brief/projects` |
+| Default | `~/.local/share/brief/projects` |
+
+## Use vanilla Pi
+
+Brief uses Oh My Pi by default. If you have vanilla Pi installed, run `export BRIEF_HARNESS=pi` in your shell before creating a project, running a session, or starting the scheduler.

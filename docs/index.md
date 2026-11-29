@@ -1,10 +1,17 @@
 # Start a Brief project
 
-Give Brief a goal you expect to work on over several sessions. Each project has a directory where the assistant keeps its instructions, research, and handoff notes.
+A Brief project gives an AI assistant a goal it can work on over several sessions. Each session reads the project instructions and the previous session’s handoff.
 
-## Install the CLI
+## Install the prerequisites
 
-On macOS or glibc Linux, install Bun and put Oh My Pi (`omp`) on your PATH. Brief uses OMP by default. To use vanilla Pi, set `BRIEF_HARNESS=pi` before creating a project or starting the daemon.
+Brief runs on macOS and Linux distributions that use glibc.
+
+- [Install Bun](https://bun.com/docs/installation) to run the Brief CLI.
+- [Install Oh My Pi](https://github.com/can1357/oh-my-pi#install) to run the assistant. Its terminal command is `omp`.
+
+## Install Brief
+
+Clone the repository and link the `brief` command to your checkout.
 
 ```sh
 git clone https://github.com/jchook/brief.git
@@ -13,19 +20,22 @@ bun install --frozen-lockfile
 bun link
 ```
 
-## Create a project
+Run `brief --help` to check that your shell can find the command.
+
+## Create your first project
+
+Choose a short name and describe the work you want the assistant to do.
 
 ```sh
 brief create trails "Keep a guide to local trails I can reach by bus."
 ```
 
-The assistant interviews you about the goal, what it can do on its own, and what you want to review. It saves the answers in the project directory.
+Brief opens an interactive session. The assistant asks what belongs in the guide and which decisions you want to review. It writes the agreed instructions to `AGENTS.md` in the new project directory.
 
-```sh
-brief ls
-brief run trails
-```
+## Return to the project
 
-`brief ls` shows the status, next action, and directory for each project. `brief run trails` starts a fresh session there. To work interactively, open that directory and run `omp`.
+- **Check progress.** Run `brief ls` to see the project’s status, next action, and directory.
+- **Run one session.** Run `brief run trails` to have the assistant pick up from its handoff.
+- **Work together.** Open the project directory shown by `brief ls` and run `omp` there.
 
-When you want sessions to run automatically, [start the scheduler](./scheduling.md).
+To run sessions automatically, [set up the scheduler](./scheduling.md).
