@@ -11,11 +11,21 @@ export const wakeInput = z.object({
 const ids = z.object({ ids: z.array(z.string()).nonempty() });
 const changed = z.object({ changed: z.number() });
 const schedules = z.array(schedule.extend({ next: z.string() }));
-const wakes = z.array(z.object({
-  id: z.string(), dir: z.string(), at: z.number(), deadline: z.number(),
-  note: z.string(), state: z.string(), detail: z.string().nullable(),
-  reviewed: z.number(), rule: z.string().nullable(), attempts: z.number(), retry_at: z.number(),
-}));
+const wakes = z.array(
+  z.object({
+    id: z.string(),
+    dir: z.string(),
+    at: z.number(),
+    deadline: z.number(),
+    note: z.string(),
+    state: z.string(),
+    detail: z.string().nullable(),
+    reviewed: z.number(),
+    rule: z.string().nullable(),
+    attempts: z.number(),
+    retry_at: z.number(),
+  }),
+);
 
 export const protocol = {
   status: {
@@ -35,9 +45,14 @@ export const protocol = {
   cancel: { input: ids, result: changed },
   deliveries: {
     input: empty,
-    result: z.array(z.object({
-      id: z.string(), state: z.string(), tries: z.number(), detail: z.string().nullable(),
-    })),
+    result: z.array(
+      z.object({
+        id: z.string(),
+        state: z.string(),
+        tries: z.number(),
+        detail: z.string().nullable(),
+      }),
+    ),
   },
   alert: {
     input: z.object({ subject: z.string().trim().min(1), body: z.string().trim().min(1) }),

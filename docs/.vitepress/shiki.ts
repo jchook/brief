@@ -15,7 +15,8 @@ const palette = {
 function theme(type: "light" | "dark"): ThemeRegistrationRaw {
   const color = (token: keyof typeof palette) => palette[token][type === "light" ? 0 : 1];
   const rule = (token: keyof typeof palette, ...scope: string[]) => ({
-    scope, settings: { foreground: color(token) },
+    scope,
+    settings: { foreground: color(token) },
   });
   return {
     name: `brief-${type}`,

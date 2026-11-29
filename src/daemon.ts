@@ -77,7 +77,9 @@ export async function serve() {
       }
     }
     const saved = db
-      .query<{ dir: string }, []>("SELECT dir FROM rules UNION SELECT dir FROM wakes WHERE state='pending'")
+      .query<{ dir: string }, []>(
+        "SELECT dir FROM rules UNION SELECT dir FROM wakes WHERE state='pending'",
+      )
       .all();
     for (const { dir } of saved)
       if (!registered.has(dir)) {
@@ -85,7 +87,7 @@ export async function serve() {
         known.delete(dir);
         db.run(
           "UPDATE wakes SET state='cancelled',detail='Project unavailable' WHERE dir=? AND state='pending'",
-          [dir]
+          [dir],
         );
       }
   }
@@ -94,18 +96,21 @@ export async function serve() {
   async function deliver() {
     const item = db
       .query<{ id: string; recipient: string; body: string; tries: number }, [number]>(
-        "SELECT * FROM deliveries WHERE state='queued' AND due<=? ORDER BY due LIMIT 1"
+        "SELECT * FROM deliveries WHERE state='queued' AND due<=? ORDER BY due LIMIT 1",
       )
       .get(Date.now());
     if (!item) return;
     db.run("UPDATE deliveries SET state='sending',tries=tries+1 WHERE id=?", [item.id]);
     try {
-      const res = await fetch(`https://api.telegram.org/bot${process.env.BRIEF_TELEGRAM_TOKEN}/sendMessage`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ chat_id: item.recipient, text: item.body }),
-        signal: AbortSignal.timeout(15000),
-      });
+      const res = await fetch(
+        `https://api.telegram.org/bot${process.env.BRIEF_TELEGRAM_TOKEN}/sendMessage`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ chat_id: item.recipient, text: item.body }),
+          signal: AbortSignal.timeout(15000),
+        },
+      );
       if (!res.ok) {
         const retry = res.status === 429 || res.status >= 500;
         db.run("UPDATE deliveries SET state=?,due=?,detail=? WHERE id=?", [
@@ -116,9 +121,10 @@ export async function serve() {
         ]);
       } else db.run("UPDATE deliveries SET state='sent',detail=NULL WHERE id=?", [item.id]);
     } catch {
-      db.run("UPDATE deliveries SET state='uncertain',detail='Delivery could not be confirmed' WHERE id=?", [
-        item.id,
-      ]);
+      db.run(
+        "UPDATE deliveries SET state='uncertain',detail='Delivery could not be confirmed' WHERE id=?",
+        [item.id],
+      );
     }
   }
   let stopping = false;
@@ -128,8 +134,9 @@ export async function serve() {
         pid: process.pid,
         home,
         log: join(home, "serve.log"),
-        running: db.query<{ n: number }, []>("SELECT count(*) AS n FROM wakes WHERE state='running'").get()!
-          .n,
+        running: db
+          .query<{ n: number }, []>("SELECT count(*) AS n FROM wakes WHERE state='running'")
+          .get()!.n,
       };
     if (action === "stop") {
       stopping = true;
@@ -167,7 +174,7 @@ export async function serve() {
         const stmt = db.query(
           action === "ack"
             ? "UPDATE wakes SET reviewed=1 WHERE dir=? AND id=? AND state='missed' AND reviewed=0"
-            : "UPDATE wakes SET state='cancelled' WHERE dir=? AND id=? AND state='pending'"
+            : "UPDATE wakes SET state='cancelled' WHERE dir=? AND id=? AND state='pending'",
         );
         return db.transaction(() => ({
           changed: ids.reduce((count, id) => count + stmt.run(dir, id).changes, 0),
@@ -181,24 +188,24 @@ export async function serve() {
         const { subject, body } = protocol.alert.input.parse(args);
         const owners = JSON.parse(process.env.BRIEF_TELEGRAM_OWNERS || "{}")[dir];
         if (!owners?.length)
-          throw new Error("Configure BRIEF_TELEGRAM_OWNERS for this project before sending an alert.");
+          throw new Error(
+            "Configure BRIEF_TELEGRAM_OWNERS for this project before sending an alert.",
+          );
         const recipients = z.array(z.string().min(1)).parse(owners);
         if (!process.env.BRIEF_TELEGRAM_TOKEN)
           throw new Error("Configure BRIEF_TELEGRAM_TOKEN before sending alerts.");
         const message = subject + "\n\n" + body;
-        if (message.length > 4096) throw new Error("Telegram messages must fit in 4096 characters.");
+        if (message.length > 4096)
+          throw new Error("Telegram messages must fit in 4096 characters.");
         return db.transaction(() =>
           [...new Set(recipients)].map((recipient) => {
             const id = crypto.randomUUID();
-            db.run("INSERT INTO deliveries(id,dir,recipient,body,state,due) VALUES(?,?,?,?,'queued',?)", [
-              id,
-              dir,
-              recipient,
-              message,
-              Date.now(),
-            ]);
+            db.run(
+              "INSERT INTO deliveries(id,dir,recipient,body,state,due) VALUES(?,?,?,?,'queued',?)",
+              [id, dir, recipient, message, Date.now()],
+            );
             return { id, state: "queued" };
-          })
+          }),
         )();
       }
       default:
@@ -210,7 +217,8 @@ export async function serve() {
     unix: socket,
     async fetch(req) {
       try {
-        if (req.method !== "POST" || req.headers.has("origin")) return new Response(null, { status: 403 });
+        if (req.method !== "POST" || req.headers.has("origin"))
+          return new Response(null, { status: 403 });
         const { action, args, project } = await req.json();
         return Response.json(await handle(action, args, project));
       } catch (e) {

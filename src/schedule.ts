@@ -4,9 +4,17 @@ import { z } from "zod";
 export function duration(input: string) {
   const match = /^(\d+)(ms|s|m|h|d|w)$/.exec(input);
   if (!match) throw new Error("Use a duration such as 30s, 15m, 2h or 7d.");
-  const scale: Record<string, number> = { ms: 1, s: 1000, m: 60000, h: 3600000, d: 86400000, w: 604800000 };
+  const scale: Record<string, number> = {
+    ms: 1,
+    s: 1000,
+    m: 60000,
+    h: 3600000,
+    d: 86400000,
+    w: 604800000,
+  };
   const value = Number(match[1]) * scale[match[2]];
-  if (!Number.isSafeInteger(value) || value > 3650 * 86400000) throw new Error("Duration exceeds ten years.");
+  if (!Number.isSafeInteger(value) || value > 3650 * 86400000)
+    throw new Error("Duration exceeds ten years.");
   return value;
 }
 
@@ -44,7 +52,7 @@ export function serialize(schedules: Schedule[]) {
         Object.entries(s)
           .map(([k, v]) => k + " = " + JSON.stringify(v))
           .join("\n") +
-        "\n"
+        "\n",
     )
     .join("\n");
 }

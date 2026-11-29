@@ -26,7 +26,9 @@ export function harnessExecutable() {
   const name = process.env.BRIEF_HARNESS || "omp";
   const path = Bun.which(name);
   if (!path)
-    throw new Error(`Cannot find harness "${name}" on PATH. Set BRIEF_HARNESS to select another executable.`);
+    throw new Error(
+      `Cannot find harness "${name}" on PATH. Set BRIEF_HARNESS to select another executable.`,
+    );
   return path;
 }
 
@@ -47,7 +49,8 @@ export function activation(dir: string, note?: string, missed = 0) {
     "Review AGENTS.md and HANDOFF.md, then advance your project objective.",
     "Current output of `brief base-prompt`:\n\n" + base,
     note && `Activation note: ${note}`,
-    missed && `${missed} missed wake-up(s) await review. Use list_missed_wakeups or brief wake missed.`,
+    missed &&
+      `${missed} missed wake-up(s) await review. Use list_missed_wakeups or brief wake missed.`,
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -57,7 +60,12 @@ export async function manual(dir: string, note?: string, interactive = false) {
   const fd = projectLock(dir);
   if (fd === null) throw new Error("This project already has a running Brief invocation.");
   try {
-    process.exitCode = await launch(dir, interactive ? note! : activation(dir, note), fd, interactive).exited;
+    process.exitCode = await launch(
+      dir,
+      interactive ? note! : activation(dir, note),
+      fd,
+      interactive,
+    ).exited;
   } finally {
     closeSync(fd);
   }

@@ -40,16 +40,23 @@ afterEach(() => {
 });
 
 test("two wakes due together run separately, in request order, up to the latest start", async () => {
-  const first = scheduler.scheduleWake(project, { after: "1s", tolerance: "0s", note: "Inspect records" });
+  const first = scheduler.scheduleWake(project, {
+    after: "1s",
+    tolerance: "0s",
+    note: "Inspect records",
+  });
   const second = scheduler.scheduleWake(project, { after: "1s", note: "Write report" });
   expect(scheduler.due()).toEqual([]);
   now += 1000;
-  expect(scheduler.due().map(w => w.id)).toEqual([first.id]);
+  expect(scheduler.due().map((w) => w.id)).toEqual([first.id]);
   await scheduler.execute(first.id);
-  expect(scheduler.due().map(w => w.id)).toEqual([second.id]);
+  expect(scheduler.due().map((w) => w.id)).toEqual([second.id]);
   await scheduler.execute(second.id);
   await scheduler.execute(first.id); // Duplicate queue delivery.
-  expect(prompts.map(p => p.split("Activation note: ").at(-1))).toEqual(["Inspect records", "Write report"]);
+  expect(prompts.map((p) => p.split("Activation note: ").at(-1))).toEqual([
+    "Inspect records",
+    "Write report",
+  ]);
   expect(db.query("SELECT state FROM wakes").all()).toEqual([{ state: "done" }, { state: "done" }]);
 });
 
@@ -59,11 +66,20 @@ test("work expiring after dispatch is recorded without launching a harness", asy
   now += 6;
   await scheduler.execute(job.id);
   expect(prompts).toHaveLength(0);
-  expect(db.query("SELECT state, reviewed FROM wakes").get()).toEqual({ state: "missed", reviewed: 0 });
+  expect(db.query("SELECT state, reviewed FROM wakes").get()).toEqual({
+    state: "missed",
+    reviewed: 0,
+  });
 });
 
 test("reopening SQLite after two missed occurrences preserves the next valid review", async () => {
-  const rule = { name: "review", note: "Weekly review", cron: "0 9 * * MON", timezone: "UTC", tolerance: "1h" };
+  const rule = {
+    name: "review",
+    note: "Weekly review",
+    cron: "0 9 * * MON",
+    timezone: "UTC",
+    tolerance: "1h",
+  };
   scheduler.apply(project, [rule]);
   db.close();
   now = Date.parse("2026-12-14T09:30:00Z");
@@ -76,7 +92,9 @@ test("reopening SQLite after two missed occurrences preserves the next valid rev
   expect(prompts[0]).toContain("2 missed wake-up(s)");
   expect(scheduler.due()).toEqual([]);
   expect(db.query("SELECT state FROM wakes ORDER BY at").all()).toEqual([
-    { state: "missed" }, { state: "missed" }, { state: "done" },
+    { state: "missed" },
+    { state: "missed" },
+    { state: "done" },
   ]);
 });
 

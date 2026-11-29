@@ -14,7 +14,10 @@ type SchedulerOptions = {
   lockHome?: string;
 };
 
-export function createScheduler(db: Database, { clock = Date.now, startHarness = launch, lockHome }: SchedulerOptions = {}) {
+export function createScheduler(
+  db: Database,
+  { clock = Date.now, startHarness = launch, lockHome }: SchedulerOptions = {},
+) {
   db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;
     CREATE TABLE IF NOT EXISTS wakes(id TEXT PRIMARY KEY, dir TEXT NOT NULL, at INTEGER NOT NULL,
       deadline INTEGER NOT NULL, note TEXT NOT NULL, state TEXT NOT NULL, detail TEXT, reviewed INTEGER DEFAULT 0,
@@ -23,7 +26,7 @@ export function createScheduler(db: Database, { clock = Date.now, startHarness =
     CREATE TABLE IF NOT EXISTS rules(dir TEXT,name TEXT,spec TEXT NOT NULL,due INTEGER NOT NULL,PRIMARY KEY(dir,name));
     UPDATE wakes SET state='uncertain',detail='Daemon stopped during invocation' WHERE state='running';`);
   const addWake = db.query(
-    "INSERT OR IGNORE INTO wakes(id,dir,at,deadline,note,rule,state) VALUES(?,?,?,?,?,?,'pending')"
+    "INSERT OR IGNORE INTO wakes(id,dir,at,deadline,note,rule,state) VALUES(?,?,?,?,?,?,'pending')",
   );
   const change = db.query("UPDATE wakes SET state=?,detail=? WHERE id=?");
   const rules = db.query<Rule, [string]>("SELECT * FROM rules WHERE dir=? ORDER BY name");
@@ -35,7 +38,7 @@ export function createScheduler(db: Database, { clock = Date.now, startHarness =
         if (replacement && JSON.stringify(replacement) === old.spec) continue;
         db.run(
           "UPDATE wakes SET state='cancelled',detail='Schedule changed' WHERE dir=? AND rule=? AND state='pending'",
-          [dir, old.name]
+          [dir, old.name],
         );
         if (!replacement) db.run("DELETE FROM rules WHERE dir=? AND name=?", [dir, old.name]);
       }
@@ -43,10 +46,12 @@ export function createScheduler(db: Database, { clock = Date.now, startHarness =
         db.run(
           `INSERT INTO rules VALUES(?,?,?,?)
         ON CONFLICT(dir,name) DO UPDATE SET spec=excluded.spec,due=excluded.due WHERE spec<>excluded.spec`,
-          [dir, s.name, JSON.stringify(s), next(s, clock())]
+          [dir, s.name, JSON.stringify(s), next(s, clock())],
         );
     })();
-    return rules.all(dir).map((r) => ({ ...JSON.parse(r.spec), next: new Date(r.due).toISOString() }));
+    return rules
+      .all(dir)
+      .map((r) => ({ ...JSON.parse(r.spec), next: new Date(r.due).toISOString() }));
   }
   function advanceRules(now: number) {
     db.transaction(() => {
@@ -61,7 +66,7 @@ export function createScheduler(db: Database, { clock = Date.now, startHarness =
             due,
             due + duration(s.tolerance),
             s.note,
-            r.name
+            r.name,
           );
           due = next(s, due);
         }
@@ -75,14 +80,14 @@ export function createScheduler(db: Database, { clock = Date.now, startHarness =
     advanceRules(now);
     db.run(
       "UPDATE wakes SET state='missed',detail='Start window expired' WHERE state='pending' AND deadline<?",
-      [now]
+      [now],
     );
     return db
       .query<Wake, [number, number]>(
         `SELECT * FROM wakes w WHERE state='pending' AND at<=? AND retry_at<=?
       AND NOT EXISTS (SELECT 1 FROM wakes p WHERE p.dir=w.dir AND
         (p.state='running' OR (p.state='pending' AND (p.at,p.rowid)<(w.at,w.rowid))))
-      ORDER BY at`
+      ORDER BY at`,
       )
       .all(now, now);
   }
@@ -111,7 +116,7 @@ export function createScheduler(db: Database, { clock = Date.now, startHarness =
       if (fd === null) return; // Another launcher holds the lock. Reconsider next tick.
       const missed = db
         .query<{ n: number }, [string]>(
-          "SELECT count(*) AS n FROM wakes WHERE dir=? AND state='missed' AND reviewed=0"
+          "SELECT count(*) AS n FROM wakes WHERE dir=? AND state='missed' AND reviewed=0",
         )
         .get(row.dir);
       const prompt = activation(row.dir, row.note, Number(missed!.n));
@@ -130,7 +135,7 @@ export function createScheduler(db: Database, { clock = Date.now, startHarness =
         db.run(
           `UPDATE wakes SET attempts=attempts+1, state=CASE WHEN attempts>=2 THEN 'failed' ELSE 'pending' END,
       detail=?,retry_at=?+1000*(attempts+1) WHERE id=?`,
-          [errorText(e), clock(), id]
+          [errorText(e), clock(), id],
         );
     } finally {
       if (fd !== null) closeSync(fd);

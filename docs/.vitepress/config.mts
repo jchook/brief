@@ -9,7 +9,15 @@ export default defineConfig({
   vite: { publicDir: fileURLToPath(new URL("../../assets", import.meta.url)) },
   head: [
     ["link", { rel: "icon", type: "image/svg+xml", href: "/brief/brief-latch.svg" }],
-    ["link", { rel: "icon", type: "image/svg+xml", href: "/brief/brief-latch-dark.svg", media: "(prefers-color-scheme: dark)" }],
+    [
+      "link",
+      {
+        rel: "icon",
+        type: "image/svg+xml",
+        href: "/brief/brief-latch-dark.svg",
+        media: "(prefers-color-scheme: dark)",
+      },
+    ],
   ],
   markdown: { theme: latchThemes },
   themeConfig: {

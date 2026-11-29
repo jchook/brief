@@ -30,7 +30,7 @@ test("project wake-ups survive restart, expire individually, and reload through 
     b = join(home, "projects", "beta");
   writeFileSync(
     stub,
-    '#!/bin/sh\nprintf "%s\\n" "$2" >> log\ncase "$2" in *"Activation note: hold") touch entered; while [ ! -e release ]; do sleep .1; done;; esac\n'
+    '#!/bin/sh\nprintf "%s\\n" "$2" >> log\ncase "$2" in *"Activation note: hold") touch entered; while [ ! -e release ]; do sleep .1; done;; esac\n',
   );
   chmodSync(stub, 0o700);
   const env = {
@@ -44,7 +44,7 @@ test("project wake-ups survive restart, expire individually, and reload through 
   const preload = join(root, "preload.ts");
   writeFileSync(
     preload,
-    `const original=globalThis.fetch; globalThis.fetch=(url,options)=>String(url).startsWith("https://api.telegram.org/")?Promise.resolve(Response.json({ok:true})):original(url,options);`
+    `const original=globalThis.fetch; globalThis.fetch=(url,options)=>String(url).startsWith("https://api.telegram.org/")?Promise.resolve(Response.json({ok:true})):original(url,options);`,
   );
   function command(...args: string[]) {
     const r = Bun.spawnSync([process.execPath, cli, ...args], { env, cwd: root });
@@ -115,10 +115,13 @@ test("project wake-ups survive restart, expire individually, and reload through 
     expect(() => command("run", "alpha", "overlap")).toThrow("already has a running");
     await call("schedule_wakeup", { after: "0s", tolerance: "400ms", note: "expire" });
     await call("schedule_wakeup", { after: "0s", note: "follow-up" });
-    const beta = Bun.spawnSync([process.execPath, cli, "wake", "--after", "0s", "--note", "independent"], {
-      env: { ...env, BRIEF_PROJECT_DIR: b },
-      cwd: b,
-    });
+    const beta = Bun.spawnSync(
+      [process.execPath, cli, "wake", "--after", "0s", "--note", "independent"],
+      {
+        env: { ...env, BRIEF_PROJECT_DIR: b },
+        cwd: b,
+      },
+    );
     expect(beta.exitCode).toBe(0);
     await until(() => existsSync(join(b, "log")));
     daemon.kill("SIGKILL");
@@ -130,7 +133,7 @@ test("project wake-ups survive restart, expire individually, and reload through 
     expect(readFileSync(join(a, "log"), "utf8")).not.toContain("Activation note: follow-up");
     writeFileSync(join(a, "release"), "");
     await until(async () =>
-      (await call("list_wakeups")).some((r: any) => r.note === "follow-up" && r.state === "done")
+      (await call("list_wakeups")).some((r: any) => r.note === "follow-up" && r.state === "done"),
     );
     const log = readFileSync(join(a, "log"), "utf8");
     expect(log.match(/Activation note: follow-up/g)?.length).toBe(1);

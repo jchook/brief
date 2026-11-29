@@ -28,7 +28,7 @@ function absolutePath(path: string) {
 
 async function registeredPaths() {
   const paths = (await optionalText(registry)).split(/\r?\n/).filter(Boolean);
-  return paths.map(path => {
+  return paths.map((path) => {
     if (!isAbsolute(path) && !path.startsWith("~/")) {
       throw new Error(`Expected an absolute project path in ${registry}: ${path}`);
     }
@@ -55,7 +55,9 @@ async function scan(root: string) {
 export async function catalog() {
   const paths = new Map<string, string>();
   const groups = await Promise.all([
-    registeredPaths(), scan(projects), scan(join(import.meta.dir, "..", "projects")),
+    registeredPaths(),
+    scan(projects),
+    scan(join(import.meta.dir, "..", "projects")),
   ]);
   for (const group of groups) {
     for (const dir of group) {
@@ -69,14 +71,17 @@ export async function catalog() {
 export async function register(path: string) {
   const dir = absolutePath(path);
   if (/[\r\n]/.test(dir) || !basename(dir)) throw new Error("Invalid project path.");
-  if (!(await stat(join(dir, "AGENTS.md"))).isFile()) throw new Error(`Expected AGENTS.md in ${dir}`);
+  if (!(await stat(join(dir, "AGENTS.md"))).isFile())
+    throw new Error(`Expected AGENTS.md in ${dir}`);
   const registered = await registeredPaths();
   if (!registered.includes(dir)) {
     await mkdir(home, { recursive: true });
     await appendFile(registry, "\n" + dir + "\n", { mode: 0o600 });
   }
   const winner = (await catalog()).get(basename(dir));
-  console.log(winner === dir ? dir : `Registered ${dir}. The name currently resolves to ${winner}.`);
+  console.log(
+    winner === dir ? dir : `Registered ${dir}. The name currently resolves to ${winner}.`,
+  );
 }
 
 export function statusText(state: string, summary: string, next: string) {
@@ -130,8 +135,10 @@ export async function listProjects({ json = false, color = process.stdout.isTTY 
     ["PROJECT", "STATE", "SUMMARY", "NEXT", "PATH"],
     ...records.map(({ name, state, summary, next, path }) => [name, state, summary, next, path]),
   ];
-  const widths = rows[0].map((_, i) => Math.max(...rows.map(row => row[i].length)));
+  const widths = rows[0].map((_, i) => Math.max(...rows.map((row) => row[i].length)));
   for (const row of rows) {
-    console.log(row.map((cell, i) => i === row.length - 1 ? cell : cell.padEnd(widths[i])).join("  "));
+    console.log(
+      row.map((cell, i) => (i === row.length - 1 ? cell : cell.padEnd(widths[i]))).join("  "),
+    );
   }
 }

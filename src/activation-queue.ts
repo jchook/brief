@@ -1,7 +1,10 @@
 import { Queue, Worker } from "bunqueue/client";
 import type { createScheduler } from "./scheduler.ts";
 
-export function openActivationQueue(dataPath: string, scheduler: ReturnType<typeof createScheduler>) {
+export function openActivationQueue(
+  dataPath: string,
+  scheduler: ReturnType<typeof createScheduler>,
+) {
   const options = { embedded: true, dataPath };
   const queue = new Queue<{ id: string }>("activations", options);
   const submitted = new Set<string>();
@@ -15,7 +18,7 @@ export function openActivationQueue(dataPath: string, scheduler: ReturnType<type
         submitted.delete(id);
       }
     },
-    { ...options, concurrency: 8, group: { concurrency: 1 } }
+    { ...options, concurrency: 8, group: { concurrency: 1 } },
   );
   worker.on("error", (e) => console.error("Queue worker:", e));
   async function dispatch() {
@@ -26,7 +29,7 @@ export function openActivationQueue(dataPath: string, scheduler: ReturnType<type
         await queue.add(
           "run",
           { id: row.id },
-          { group: { id: row.dir }, durable: true, removeOnComplete: true }
+          { group: { id: row.dir }, durable: true, removeOnComplete: true },
         );
       } catch (e) {
         submitted.delete(row.id);

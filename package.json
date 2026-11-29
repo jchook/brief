@@ -19,6 +19,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "fmt": "biome format --write src tests docs/.vitepress",
     "typecheck": "tsc --noEmit",
     "test:unit": "bun test ./tests/unit",
     "test:int": "bun test ./tests/int",
@@ -28,6 +29,7 @@
     "site:preview": "vitepress preview docs"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.9",
     "@types/bun": "^1.4.5",
     "typescript": "^7.0.2",
     "vitepress": "^1.6.4"

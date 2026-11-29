@@ -10,7 +10,13 @@ test("durations support zero tolerance and bound the scheduling horizon", () => 
 });
 
 test("project schedules preserve quoted notes and reject duplicate names", () => {
-  const rule = { name: "review", cron: "0 9 * * MON", timezone: "UTC", tolerance: "2h", note: 'Review "urgent" items\nthen report.' };
+  const rule = {
+    name: "review",
+    cron: "0 9 * * MON",
+    timezone: "UTC",
+    tolerance: "2h",
+    note: 'Review "urgent" items\nthen report.',
+  };
   expect(parseConfig(serialize([rule]))).toEqual([rule]);
   expect(() => parseConfig(serialize([rule, rule]))).toThrow("unique");
 });

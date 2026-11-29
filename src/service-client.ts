@@ -10,11 +10,15 @@ export const socket = join(socketDir, "daemon.sock");
 type EmptyAction = { [A in Action]: {} extends Input<A> ? A : never }[Action];
 
 export function request<A extends EmptyAction>(action: A): Promise<Result<A>>;
-export function request<A extends Action>(action: A, args: Input<NoInfer<A>>, project?: string): Promise<Result<A>>;
+export function request<A extends Action>(
+  action: A,
+  args: Input<NoInfer<A>>,
+  project?: string,
+): Promise<Result<A>>;
 export async function request(
   action: Action,
   args: Record<string, unknown> = {},
-  project = process.env.BRIEF_PROJECT_DIR || process.cwd()
+  project = process.env.BRIEF_PROJECT_DIR || process.cwd(),
 ) {
   let response;
   try {
@@ -30,7 +34,9 @@ export async function request(
   const result: unknown = await response.json();
   if (!response.ok) {
     const message = result && typeof result === "object" && "error" in result && result.error;
-    throw new Error(typeof message === "string" ? message : `Daemon request failed (HTTP ${response.status}).`);
+    throw new Error(
+      typeof message === "string" ? message : `Daemon request failed (HTTP ${response.status}).`,
+    );
   }
   return protocol[action].result.parse(result);
 }
