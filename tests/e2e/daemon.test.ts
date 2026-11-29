@@ -1,10 +1,8 @@
-import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import {
   chmodSync,
   copyFileSync,
   existsSync,
-  mkdirSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
@@ -16,14 +14,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import pkg from "./package.json";
+import pkg from "../../package.json";
 
 test("project wake-ups survive restart, expire individually, and reload through MCP", async () => {
+  const checkout = join(import.meta.dir, "../..");
   const root = realpathSync(mkdtempSync(join(tmpdir(), "brief-test-")));
   // Copy the package so checkout-local projects cannot participate in discovery.
   for (const file of [...pkg.files, "package.json"])
-    copyFileSync(join(import.meta.dir, file), join(root, file));
-  symlinkSync(join(import.meta.dir, "node_modules"), join(root, "node_modules"));
+    copyFileSync(join(checkout, file), join(root, file));
+  symlinkSync(join(checkout, "node_modules"), join(root, "node_modules"));
   const home = join(root, "data"),
     cli = join(root, "brief.ts"),
     stub = join(root, "harness");
@@ -144,22 +143,6 @@ test("project wake-ups survive restart, expire individually, and reload through 
     expect(JSON.parse(command("wake", "cancel", pending.id)).changed).toBe(1);
     await call("alert_owner", { subject: "Deadline", body: "Please review." });
     await until(() => JSON.parse(command("deliveries"))[0]?.state === "sent");
-    command("serve", "stop");
-    expect(await daemon.exited).toBe(0);
-    // Recreate an outage that spanned two weekly reviews without waiting a week.
-    const state = new Database(join(home, "scheduler.sqlite"));
-    const old = new Date(rule.next).getTime() - 14 * 86400000;
-    state.run("UPDATE rules SET due=? WHERE dir=?", [old, a]);
-    state.close();
-    daemon = start();
-    await ready();
-    await until(
-      async () =>
-        (await call("list_missed_wakeups")).filter((w: any) => w.note === "Friday review").length === 2
-    );
-    const after = await call("reload_schedule");
-    expect(after[0].next).toBe(rule.next);
-    expect(readFileSync(join(a, "log"), "utf8")).not.toContain("Activation note: Friday review");
     command("serve", "stop");
     expect(await daemon.exited).toBe(0);
   } finally {

@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { Queue, Worker } from "bunqueue/client";
+import { openActivationQueue } from "./activation-queue.ts";
 import {
   closeSync,
   existsSync,
@@ -15,12 +15,11 @@ import {
 import { join } from "node:path";
 import { z } from "zod";
 import { catalog, home } from "./projects.ts";
-import { activation, launch, projectLock, tryLock } from "./launch.ts";
-import { duration, next, parseConfig, schedule, serialize, type Schedule } from "./schedule.ts";
+import { tryLock } from "./launch.ts";
+import { createScheduler } from "./scheduler.ts";
+import { next, parseConfig, schedule, serialize, type Schedule } from "./schedule.ts";
 import { request, socket, socketDir } from "./service-client.ts";
 
-type Wake = { id: string; dir: string; at: number; deadline: number; note: string; state: string };
-type Rule = { dir: string; name: string; spec: string; due: number };
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const sleep = (ms: number) => Bun.sleep(ms);
 
@@ -51,43 +50,15 @@ export async function serve() {
     throw new Error("Brief socket directory must be private and owned by the current user.");
   if (existsSync(socket)) unlinkSync(socket);
   const db = new Database(join(home, "scheduler.sqlite"), { create: true, strict: true });
-  db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;
-    CREATE TABLE IF NOT EXISTS wakes(id TEXT PRIMARY KEY, dir TEXT NOT NULL, at INTEGER NOT NULL,
-      deadline INTEGER NOT NULL, note TEXT NOT NULL, state TEXT NOT NULL, detail TEXT, reviewed INTEGER DEFAULT 0,
-      rule TEXT, attempts INTEGER DEFAULT 0, retry_at INTEGER DEFAULT 0);
-    CREATE INDEX IF NOT EXISTS wake_state ON wakes(state,at);
-    CREATE TABLE IF NOT EXISTS rules(dir TEXT,name TEXT,spec TEXT NOT NULL,due INTEGER NOT NULL,PRIMARY KEY(dir,name));
-    CREATE TABLE IF NOT EXISTS deliveries(id TEXT PRIMARY KEY,dir TEXT,recipient TEXT,body TEXT,state TEXT,
+  const scheduler = createScheduler(db);
+  db.exec(`CREATE TABLE IF NOT EXISTS deliveries(id TEXT PRIMARY KEY,dir TEXT,recipient TEXT,body TEXT,state TEXT,
       tries INTEGER DEFAULT 0,due INTEGER,detail TEXT);
-    UPDATE wakes SET state='uncertain',detail='Daemon stopped during invocation' WHERE state='running';
     UPDATE deliveries SET state='uncertain' WHERE state='sending';`);
-  const addWake = db.query(
-    "INSERT OR IGNORE INTO wakes(id,dir,at,deadline,note,rule,state) VALUES(?,?,?,?,?,?,'pending')"
-  );
-  const change = db.query("UPDATE wakes SET state=?,detail=? WHERE id=?");
-  const rules = db.query<Rule, [string]>("SELECT * FROM rules WHERE dir=? ORDER BY name");
-  const wake = db.query<Wake, [string]>("SELECT * FROM wakes WHERE id=?");
   const known = new Set<string>();
   function apply(dir: string, specs: Schedule[]) {
-    db.transaction(() => {
-      for (const old of rules.all(dir)) {
-        const replacement = specs.find((s) => s.name === old.name);
-        if (replacement && JSON.stringify(replacement) === old.spec) continue;
-        db.run(
-          "UPDATE wakes SET state='cancelled',detail='Schedule changed' WHERE dir=? AND rule=? AND state='pending'",
-          [dir, old.name]
-        );
-        if (!replacement) db.run("DELETE FROM rules WHERE dir=? AND name=?", [dir, old.name]);
-      }
-      for (const s of specs)
-        db.run(
-          `INSERT INTO rules VALUES(?,?,?,?)
-        ON CONFLICT(dir,name) DO UPDATE SET spec=excluded.spec,due=excluded.due WHERE spec<>excluded.spec`,
-          [dir, s.name, JSON.stringify(s), next(s, Date.now())]
-        );
-    })();
+    const result = scheduler.apply(dir, specs);
     known.add(dir);
-    return rules.all(dir).map((r) => ({ ...JSON.parse(r.spec), next: new Date(r.due).toISOString() }));
+    return result;
   }
   function reload(dir: string) {
     const file = join(dir, "brief.toml");
@@ -117,108 +88,8 @@ export async function serve() {
         );
       }
   }
-  function advanceRules(now: number) {
-    db.transaction(() => {
-      for (const r of db.query<Rule, [number]>("SELECT * FROM rules WHERE due<=?").all(now)) {
-        const s: Schedule = JSON.parse(r.spec);
-        let due = r.due;
-        // Bound work per tick after a long outage.
-        for (let i = 0; due <= now && i < 100; i++) {
-          addWake.run(
-            JSON.stringify([r.dir, r.name, due]),
-            r.dir,
-            due,
-            due + duration(s.tolerance),
-            s.note,
-            r.name
-          );
-          due = next(s, due);
-        }
-        db.run("UPDATE rules SET due=? WHERE dir=? AND name=?", [due, r.dir, r.name]);
-      }
-    })();
-  }
-
-  const options = { embedded: true, dataPath: join(home, "queue.sqlite") };
-  const queue = new Queue<{ id: string }>("activations", options);
-  const submitted = new Set<string>();
   await discover();
-  const worker = new Worker<{ id: string }>(
-    "activations",
-    async (job) => {
-      const id = job.data.id;
-      let fd: number | null = null;
-      let spawned = false;
-      try {
-        const row = wake.get(id);
-        if (!row || row.state !== "pending") return;
-        if (Date.now() > row.deadline) {
-          change.run("missed", "Start window expired", id);
-          return;
-        }
-        fd = projectLock(row.dir);
-        if (fd === null) return; // Another launcher holds the lock. Reconsider next tick.
-        const missed = db
-          .query<{ n: number }, [string]>(
-            "SELECT count(*) AS n FROM wakes WHERE dir=? AND state='missed' AND reviewed=0"
-          )
-          .get(row.dir);
-        const prompt = activation(row.dir, row.note, Number(missed!.n));
-        if (Date.now() > row.deadline) {
-          change.run("missed", "Start window expired", id);
-          return;
-        }
-        change.run("running", null, id);
-        const child = launch(row.dir, prompt, fd);
-        spawned = true;
-        const code = await child.exited;
-        change.run(code === 0 ? "done" : "failed", `Harness exit ${code}`, id);
-      } catch (e) {
-        if (spawned) change.run("uncertain", errorText(e), id);
-        else
-          db.run(
-            `UPDATE wakes SET attempts=attempts+1, state=CASE WHEN attempts>=2 THEN 'failed' ELSE 'pending' END,
-        detail=?,retry_at=?+1000*(attempts+1) WHERE id=?`,
-            [errorText(e), Date.now(), id]
-          );
-      } finally {
-        if (fd !== null) closeSync(fd);
-        submitted.delete(id);
-      }
-    },
-    { ...options, concurrency: 8, group: { concurrency: 1 } }
-  );
-  worker.on("error", (e) => console.error("Queue worker:", e));
-  async function dispatch() {
-    const now = Date.now();
-    advanceRules(now);
-    db.run(
-      "UPDATE wakes SET state='missed',detail='Start window expired' WHERE state='pending' AND deadline<?",
-      [now]
-    );
-    const rows = db
-      .query<Wake, [number, number]>(
-        `SELECT * FROM wakes w WHERE state='pending' AND at<=? AND retry_at<=?
-      AND NOT EXISTS (SELECT 1 FROM wakes p WHERE p.dir=w.dir AND
-        (p.state='running' OR (p.state='pending' AND (p.at,p.rowid)<(w.at,w.rowid))))
-      ORDER BY at`
-      )
-      .all(now, now);
-    for (const row of rows) {
-      if (submitted.has(row.id)) continue;
-      submitted.add(row.id);
-      try {
-        await queue.add(
-          "run",
-          { id: row.id },
-          { group: { id: row.dir }, durable: true, removeOnComplete: true }
-        );
-      } catch (e) {
-        submitted.delete(row.id);
-        throw e;
-      }
-    }
-  }
+  const activations = openActivationQueue(join(home, "queue.sqlite"), scheduler);
   async function deliver() {
     const item = db
       .query<{ id: string; recipient: string; body: string; tries: number }, [number]>(
@@ -281,22 +152,8 @@ export async function serve() {
         renameSync(tmp, file);
         return apply(dir, updated);
       }
-      case "wake": {
-        const a = z
-          .object({
-            at: z.iso.datetime({ offset: true }).optional(),
-            after: z.string().optional(),
-            note: z.string().trim().min(1),
-            tolerance: z.string().default("1m"),
-          })
-          .parse(args);
-        if (!!a.at === !!a.after) throw new Error("Supply one of at or after.");
-        const at = a.at ? Date.parse(a.at) : Date.now() + duration(a.after!);
-        const deadline = at + duration(a.tolerance);
-        const id = crypto.randomUUID();
-        addWake.run(id, dir, at, deadline, a.note, null);
-        return { id, at: new Date(at).toISOString(), latestStart: new Date(deadline).toISOString() };
-      }
+      case "wake":
+        return scheduler.scheduleWake(dir, args);
       case "list":
         return db.query("SELECT * FROM wakes WHERE dir=? ORDER BY at DESC").all(dir);
       case "missed":
@@ -377,7 +234,7 @@ export async function serve() {
         await discover();
         discovery = Date.now();
       }
-      await dispatch();
+      await activations.dispatch();
       if (!delivery)
         delivery = deliver()
           .catch(console.error)
@@ -390,8 +247,7 @@ export async function serve() {
     await sleep(250);
   }
   await server.stop();
-  await worker.close();
-  await queue.close();
+  await activations.close();
   await delivery;
   db.close();
   closeSync(lock);

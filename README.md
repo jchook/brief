@@ -68,3 +68,13 @@ For Telegram alerts, set `BRIEF_TELEGRAM_TOKEN` and `BRIEF_TELEGRAM_OWNERS`
 in the daemon's environment. The latter is a JSON object mapping each project's
 absolute, symlink-resolved path to a list of chat IDs as strings. From that
 project run `brief alert "Subject" "Message"` and check `brief deliveries`.
+
+## Tests
+
+Run `bun test` for the full suite, or select a layer:
+
+| Command | What it exercises |
+| --- | --- |
+| `bun run test:unit` | Duration limits and project schedule formatting. |
+| `bun run test:int` | The scheduler with temporary SQLite databases, an embedded bunqueue worker, real project locks, a controlled clock, and an in-process harness stand-in. |
+| `bun run test:e2e` | The CLI, MCP client, Unix socket, daemon, bunqueue worker, and restart recovery against disposable projects. A shell fixture stands in for OMP and Telegram delivery is simulated. |

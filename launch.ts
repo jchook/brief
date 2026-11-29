@@ -7,8 +7,8 @@ import { home } from "./projects.ts";
 const libc = process.platform === "darwin" ? "/usr/lib/libSystem.B.dylib" : "libc.so.6";
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 
-export function tryLock(key: string) {
-  const locks = join(home, "locks");
+export function tryLock(key: string, lockHome = home) {
+  const locks = join(lockHome, "locks");
   mkdirSync(locks, { recursive: true, mode: 0o700 });
   const fd = openSync(join(locks, hash(key)), "a", 0o600);
   const lib = dlopen(libc, { flock: { args: ["i32", "i32"], returns: "i32" } });
@@ -21,7 +21,7 @@ export function tryLock(key: string) {
   }
 }
 
-export const projectLock = (dir: string) => tryLock(realpathSync(dir));
+export const projectLock = (dir: string, lockHome = home) => tryLock(realpathSync(dir), lockHome);
 export function harnessExecutable() {
   const name = process.env.BRIEF_HARNESS || "omp";
   const path = Bun.which(name);
