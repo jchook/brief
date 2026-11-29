@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { join } from "node:path";
-import { home } from "./projects.ts";
-import { protocol, type Action, type Input, type Result } from "./service-protocol.ts";
+import { home } from "../projects.ts";
+import { protocol, type Action, type Input, type Result } from "./protocol.ts";
 
 const key = createHash("sha256").update(home).digest("hex").slice(0, 20);
 export const socketDir = join("/tmp", `brief-${process.getuid!()}-${key}`);

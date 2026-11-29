@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite";
 import { closeSync } from "node:fs";
-import { wakeInput } from "./service-protocol.ts";
-import { activation, launch, projectLock } from "./launch.ts";
+import { wakeInput } from "../service/protocol.ts";
+import { activation, launch, projectLock } from "../launch.ts";
 import { duration, next, type Schedule } from "./schedule.ts";
 
 type Wake = { id: string; dir: string; at: number; deadline: number; note: string; state: string };

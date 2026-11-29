@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { request } from "./service-client.ts";
-import { protocol } from "./service-protocol.ts";
+import { request } from "./service/client.ts";
+import { protocol } from "./service/protocol.ts";
 
 export async function mcp(project?: string) {
   const server = new McpServer({ name: "brief", version: "0.1.0" });

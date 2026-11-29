@@ -45,7 +45,7 @@ export function launch(dir: string, prompt: string, fd: number, interactive = fa
 
 export function activation(dir: string, note?: string, missed = 0) {
   readFileSync(join(dir, "AGENTS.md"), "utf8");
-  const base = readFileSync(join(import.meta.dir, "..", "base-prompt.md"), "utf8").trimEnd();
+  const base = readFileSync(join(import.meta.dir, "prompts", "base-prompt.md"), "utf8").trimEnd();
   return [
     "Review AGENTS.md and HANDOFF.md, then advance your project objective.",
     "Current output of `brief base-prompt`:\n\n" + base,

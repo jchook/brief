@@ -1,4 +1,3 @@
-import { fileURLToPath } from "node:url";
 import { latchThemes } from "./shiki";
 import { defineConfig } from "vitepress";
 
@@ -6,7 +5,6 @@ export default defineConfig({
   title: "Brief",
   description: "Run and schedule AI sessions for long-term projects.",
   base: "/brief/",
-  vite: { publicDir: fileURLToPath(new URL("../../assets", import.meta.url)) },
   head: [
     ["link", { rel: "icon", type: "image/svg+xml", href: "/brief/brief-latch.svg" }],
     [

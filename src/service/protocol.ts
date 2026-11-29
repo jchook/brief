@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { schedule } from "./schedule.ts";
+import { schedule } from "../scheduling/schedule.ts";
 
 const empty = z.strictObject({});
 

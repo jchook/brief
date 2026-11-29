@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { openActivationQueue } from "./activation-queue.ts";
+import { openActivationQueue } from "../scheduling/activation-queue.ts";
 import {
   closeSync,
   existsSync,
@@ -14,12 +14,12 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
-import { catalog, home } from "./projects.ts";
-import { tryLock } from "./launch.ts";
-import { createScheduler } from "./scheduler.ts";
-import { next, parseConfig, schedule, serialize, type Schedule } from "./schedule.ts";
-import { protocol } from "./service-protocol.ts";
-import { request, socket, socketDir } from "./service-client.ts";
+import { catalog, home } from "../projects.ts";
+import { tryLock } from "../launch.ts";
+import { createScheduler } from "../scheduling/scheduler.ts";
+import { next, parseConfig, schedule, serialize, type Schedule } from "../scheduling/schedule.ts";
+import { protocol } from "./protocol.ts";
+import { request, socket, socketDir } from "./client.ts";
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const sleep = (ms: number) => Bun.sleep(ms);
@@ -27,7 +27,7 @@ const sleep = (ms: number) => Bun.sleep(ms);
 export async function detach() {
   mkdirSync(home, { recursive: true, mode: 0o700 });
   const fd = openSync(join(home, "serve.log"), "a", 0o600);
-  const child = Bun.spawn([process.execPath, join(import.meta.dir, "brief.ts"), "serve"], {
+  const child = Bun.spawn([process.execPath, join(import.meta.dir, "..", "brief.ts"), "serve"], {
     detached: true,
     stdio: ["ignore", fd, fd],
   });

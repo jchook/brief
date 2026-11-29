@@ -12,9 +12,7 @@
     "brief": "./src/brief.ts"
   },
   "files": [
-    "src",
-    "onboarding.md",
-    "base-prompt.md"
+    "src"
   ],
   "private": true,
   "type": "module",

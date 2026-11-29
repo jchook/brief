@@ -7,12 +7,12 @@ import { basename, join } from "node:path";
 import { catalog, listProjects, projects, register, statusText } from "./projects.ts";
 
 import { manual, harnessExecutable } from "./launch.ts";
-import { request, show } from "./service-client.ts";
-import { weekly } from "./schedule.ts";
+import { request, show } from "./service/client.ts";
+import { weekly } from "./scheduling/schedule.ts";
 
 const basePromptReference =
   "At the start of each session, run `brief base-prompt` for current shared guidance unless its output is already in the activation prompt. If Brief is unavailable, continue using this file and HANDOFF.md.";
-const readBasePrompt = () => readFile(join(import.meta.dir, "..", "base-prompt.md"), "utf8");
+const readBasePrompt = () => readFile(join(import.meta.dir, "prompts", "base-prompt.md"), "utf8");
 
 async function scaffold(dir: string, instructions: string, handoff: string, status: string) {
   const existing = (await catalog()).get(basename(dir));
@@ -117,7 +117,7 @@ Get started
 
     const executable = prepare ? undefined : harnessExecutable();
     const dir = join(projects, name);
-    const instructions = await readFile(join(import.meta.dir, "..", "onboarding.md"), "utf8");
+    const instructions = await readFile(join(import.meta.dir, "prompts", "onboarding.md"), "utf8");
     const handoff = [
       "# Handoff",
       idea?.trim()
@@ -167,7 +167,7 @@ Get started
       .description("Dispatch project wake-ups and owner alerts.")
       .option("-d, --detach", "Start in the background.")
       .action(async ({ detach }) => {
-        const service = await import("./daemon.ts");
+        const service = await import("./service/daemon.ts");
         if (detach) show(await service.detach());
         else await service.serve();
       })
