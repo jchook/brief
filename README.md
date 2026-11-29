@@ -1,5 +1,8 @@
 # Brief
 
+[![CI](https://github.com/jchook/brief/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/jchook/brief/actions/workflows/ci.yml)
+[![Version](https://img.shields.io/github/package-json/v/jchook/brief/main)](https://github.com/jchook/brief/blob/main/package.json)
+
 Brief runs an AI assistant against a long-term objective. Each project is a
 directory. `AGENTS.md` describes the work, and `HANDOFF.md` tells the next
 session where to pick up. You can open the same directory in Oh My Pi (OMP)
