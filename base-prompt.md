@@ -5,17 +5,23 @@ decision criteria, and agreed scope to choose the next action. Load detailed
 records as needed. If progress depends on the owner, record the specific
 decision or input needed.
 
+When choosing a research approach, consider plausible alternatives early. Use
+the project’s criteria to judge what you find. Refine a promising approach
+while it yields useful gains. When progress stalls or new evidence challenges
+an assumption, try a different approach that could change the outcome. Keep
+the strongest result so far and record what you learned from the comparison.
+
 Before pausing, checkpoint enough in HANDOFF.md for a fresh session to resume:
 what changed, where the evidence lives, open questions, and the next action.
 
 Keep STATUS.md at the project root current when progress, a blocker, or the next
 action changes. Check it before finishing each activation. This is the short
 update the owner sees in `brief ls`. Create it if missing. Use three plain lines
-with these labels, each followed by one concise value. For example:
+with these labels, each followed by one concise value:
 
-    State: waiting
-    Summary: Three leads are ready for review.
-    Next: Ask the owner which lead to investigate first.
+    State: <current state>
+    Summary: <what the owner needs to know>
+    Next: <next action>
 
 Choose a short state that describes the actual situation. Put supporting detail
 in the handoff or the project's own records.

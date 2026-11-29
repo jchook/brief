@@ -55,7 +55,7 @@ async function scan(root: string) {
 export async function catalog() {
   const paths = new Map<string, string>();
   const groups = await Promise.all([
-    registeredPaths(), scan(projects), scan(join(import.meta.dir, "projects")),
+    registeredPaths(), scan(projects), scan(join(import.meta.dir, "..", "projects")),
   ]);
   for (const group of groups) {
     for (const dir of group) {
@@ -83,13 +83,9 @@ export function statusText(state: string, summary: string, next: string) {
   return `# Status\n\nState: ${state}\nSummary: ${summary}\nNext: ${next}\n`;
 }
 
-export async function listProjects() {
+export async function listProjects({ json = false, color = process.stdout.isTTY } = {}) {
   const paths = await catalog();
-  if (!paths.size) {
-    console.log("No projects yet. Use brief create or brief add.");
-    return;
-  }
-  const rows = [["PROJECT", "STATE", "SUMMARY", "NEXT", "PATH"]];
+  const records = [];
   for (const [name, dir] of [...paths].sort(([a], [b]) => a.localeCompare(b))) {
     let state = "unavailable";
     let summary = "";
@@ -109,8 +105,31 @@ export async function listProjects() {
     } catch (error) {
       if (!missing(error) && (error as NodeJS.ErrnoException).code !== "EACCES") throw error;
     }
-    rows.push([name, state, summary, next, dir]);
+    records.push({ name, state, summary, next, path: dir });
   }
+  if (json) {
+    console.log(JSON.stringify(records, null, 2));
+    return;
+  }
+  if (!records.length) {
+    console.log("No projects yet. Use brief create or brief add.");
+    return;
+  }
+  if (color) {
+    const blocks = records.map(({ name, state, summary, next, path }) => {
+      const lines = [`\x1b[1m${name}\x1b[0m  \x1b[36m${state}\x1b[0m`];
+      if (summary) lines.push(`  ${summary}`);
+      if (next) lines.push(`  \x1b[1mNext:\x1b[0m ${next}`);
+      lines.push(`  \x1b[2m${path}\x1b[0m`);
+      return lines.join("\n");
+    });
+    console.log(blocks.join("\n\n"));
+    return;
+  }
+  const rows = [
+    ["PROJECT", "STATE", "SUMMARY", "NEXT", "PATH"],
+    ...records.map(({ name, state, summary, next, path }) => [name, state, summary, next, path]),
+  ];
   const widths = rows[0].map((_, i) => Math.max(...rows.map(row => row[i].length)));
   for (const row of rows) {
     console.log(row.map((cell, i) => i === row.length - 1 ? cell : cell.padEnd(widths[i])).join("  "));

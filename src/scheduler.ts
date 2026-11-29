@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { closeSync } from "node:fs";
-import { z } from "zod";
+import { wakeInput } from "./service-protocol.ts";
 import { activation, launch, projectLock } from "./launch.ts";
 import { duration, next, type Schedule } from "./schedule.ts";
 
@@ -87,15 +87,8 @@ export function createScheduler(db: Database, { clock = Date.now, startHarness =
       .all(now, now);
   }
 
-  function scheduleWake(dir: string, args: Record<string, unknown>) {
-    const a = z
-      .object({
-        at: z.iso.datetime({ offset: true }).optional(),
-        after: z.string().optional(),
-        note: z.string().trim().min(1),
-        tolerance: z.string().default("1m"),
-      })
-      .parse(args);
+  function scheduleWake(dir: string, args: unknown) {
+    const a = wakeInput.parse(args);
     if (!!a.at === !!a.after) throw new Error("Supply one of at or after.");
     const at = a.at ? Date.parse(a.at) : clock() + duration(a.after!);
     const deadline = at + duration(a.tolerance);

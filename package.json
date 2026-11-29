@@ -9,24 +9,17 @@
     "zod": "^4.6.7"
   },
   "bin": {
-    "brief": "./brief.ts"
+    "brief": "./src/brief.ts"
   },
   "files": [
-    "brief.ts",
-    "projects.ts",
+    "src",
     "onboarding.md",
-    "base-prompt.md",
-    "daemon.ts",
-    "schedule.ts",
-    "launch.ts",
-    "mcp.ts",
-    "service-client.ts",
-    "scheduler.ts",
-    "activation-queue.ts"
+    "base-prompt.md"
   ],
   "private": true,
   "type": "module",
   "scripts": {
+    "typecheck": "tsc --noEmit",
     "test:unit": "bun test ./tests/unit",
     "test:int": "bun test ./tests/int",
     "test:e2e": "bun test ./tests/e2e",
@@ -35,6 +28,8 @@
     "site:preview": "vitepress preview docs"
   },
   "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2",
     "vitepress": "^1.6.4"
   }
 }

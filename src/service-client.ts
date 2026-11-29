@@ -1,13 +1,18 @@
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { home } from "./projects.ts";
+import { protocol, type Action, type Input, type Result } from "./service-protocol.ts";
 
 const key = createHash("sha256").update(home).digest("hex").slice(0, 20);
 export const socketDir = join("/tmp", `brief-${process.getuid!()}-${key}`);
 export const socket = join(socketDir, "daemon.sock");
 
+type EmptyAction = { [A in Action]: {} extends Input<A> ? A : never }[Action];
+
+export function request<A extends EmptyAction>(action: A): Promise<Result<A>>;
+export function request<A extends Action>(action: A, args: Input<NoInfer<A>>, project?: string): Promise<Result<A>>;
 export async function request(
-  action: string,
+  action: Action,
   args: Record<string, unknown> = {},
   project = process.env.BRIEF_PROJECT_DIR || process.cwd()
 ) {
@@ -22,8 +27,11 @@ export async function request(
   } catch {
     throw new Error("Brief daemon is offline. Start it with brief serve.");
   }
-  const result = await response.json();
-  if (!response.ok) throw new Error(result.error);
-  return result;
+  const result: unknown = await response.json();
+  if (!response.ok) {
+    const message = result && typeof result === "object" && "error" in result && result.error;
+    throw new Error(typeof message === "string" ? message : `Daemon request failed (HTTP ${response.status}).`);
+  }
+  return protocol[action].result.parse(result);
 }
 export const show = (value: unknown) => console.log(JSON.stringify(value, null, 2));

@@ -2,6 +2,8 @@
 
 Run `brief ls` to find a project’s name and directory. The directory holds the files each session uses to resume work.
 
+In a terminal, `brief ls` groups the status, next action, and path under each project name. Piped output uses a plain table. Use `--color` or `--no-color` before or after the subcommand to override terminal detection. For scripts, `brief ls --json` prints an array of project records.
+
 | File | What to look for |
 | --- | --- |
 | `AGENTS.md` | The objective, working procedure, and decisions that need your input. |

@@ -11,7 +11,7 @@ import { request, show } from "./service-client.ts";
 import { weekly } from "./schedule.ts";
 
 const basePromptReference = "At the start of each session, run `brief base-prompt` for current shared guidance unless its output is already in the activation prompt. If Brief is unavailable, continue using this file and HANDOFF.md.";
-const readBasePrompt = () => readFile(join(import.meta.dir, "base-prompt.md"), "utf8");
+const readBasePrompt = () => readFile(join(import.meta.dir, "..", "base-prompt.md"), "utf8");
 
 async function scaffold(dir: string, instructions: string, handoff: string, status: string) {
   const existing = (await catalog()).get(basename(dir));
@@ -62,6 +62,8 @@ Get started
   brief ls                    # See project status and next steps
   brief run trails            # Run one session now
   brief serve -d              # Start the scheduler in the background`)
+  .globalOption("--color", "Force styled output, even when stdout is redirected.")
+  .globalOption("--no-color", "Disable styled output.")
   .globalType("project", ({ value }) => {
     if (!projectName.test(value)) {
       throw new Error("Project names must start with a letter or digit and contain only letters, digits, dots, underscores, or hyphens.");
@@ -72,6 +74,7 @@ Get started
   .command("base-prompt", "Print the current shared instructions for a project session.")
   .action(async () => { process.stdout.write(await readBasePrompt()); })
   .command("ls", "List projects and their current status.")
+  .option("--json", "Print project records as a JSON array.")
   .action(listProjects)
   .command("add <path:file>", "Register an existing project directory.")
   .action(async (_, path) => { await register(path); })
@@ -83,7 +86,7 @@ Get started
     }
     const executable = prepare ? undefined : harnessExecutable();
     const dir = join(projects, name);
-    const instructions = await readFile(join(import.meta.dir, "onboarding.md"), "utf8");
+    const instructions = await readFile(join(import.meta.dir, "..", "onboarding.md"), "utf8");
     const handoff = [
       "# Handoff",
       idea?.trim() ? `Starting idea from the owner:\n\n${idea.trim()}` : "Ask the owner for their starting idea.",
@@ -125,8 +128,8 @@ Get started
     .option("--at <timestamp:string>", "Start time including timezone.")
     .option("--after <duration:string>", "Delay such as 2h.")
     .option("--tolerance <duration:string>", "Allowed lateness (default 1m).")
-    .option("--note <text:string>", "Instructions for this invocation.")
-    .action(async args => show(await request("wake",args)))
+    .option("--note <text:string>", "Instructions for this invocation.", { required: true })
+    .action(async ({ at, after, tolerance, note }) => show(await request("wake", { at, after, tolerance, note })))
     .command("ls", "List wake-ups.").action(async () => show(await request("list")))
     .command("missed", "List unreviewed missed work.").action(async () => show(await request("missed")))
     .command("ack <ids...:string>", "Acknowledge missed work.").action(async (_, ...ids) => show(await request("ack",{ids})))

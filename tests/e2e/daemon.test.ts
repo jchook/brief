@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import {
   chmodSync,
-  copyFileSync,
+  cpSync,
   existsSync,
   mkdtempSync,
   readFileSync,
@@ -21,10 +21,10 @@ test("project wake-ups survive restart, expire individually, and reload through 
   const root = realpathSync(mkdtempSync(join(tmpdir(), "brief-test-")));
   // Copy the package so checkout-local projects cannot participate in discovery.
   for (const file of [...pkg.files, "package.json"])
-    copyFileSync(join(checkout, file), join(root, file));
+    cpSync(join(checkout, file), join(root, file), { recursive: true });
   symlinkSync(join(checkout, "node_modules"), join(root, "node_modules"));
   const home = join(root, "data"),
-    cli = join(root, "brief.ts"),
+    cli = join(root, pkg.bin.brief),
     stub = join(root, "harness");
   const a = join(home, "projects", "alpha"),
     b = join(home, "projects", "beta");

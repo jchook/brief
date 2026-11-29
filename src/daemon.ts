@@ -18,6 +18,7 @@ import { catalog, home } from "./projects.ts";
 import { tryLock } from "./launch.ts";
 import { createScheduler } from "./scheduler.ts";
 import { next, parseConfig, schedule, serialize, type Schedule } from "./schedule.ts";
+import { protocol } from "./service-protocol.ts";
 import { request, socket, socketDir } from "./service-client.ts";
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -121,7 +122,7 @@ export async function serve() {
     }
   }
   let stopping = false;
-  async function handle(action: string, args: Record<string, unknown>, project: string) {
+  async function handle(action: string, args: unknown, project: string) {
     if (action === "status")
       return {
         pid: process.pid,
@@ -162,7 +163,7 @@ export async function serve() {
           .all(dir);
       case "ack":
       case "cancel": {
-        const ids = z.array(z.string()).nonempty().parse(args.ids);
+        const { ids } = protocol[action].input.parse(args);
         const stmt = db.query(
           action === "ack"
             ? "UPDATE wakes SET reviewed=1 WHERE dir=? AND id=? AND state='missed' AND reviewed=0"
@@ -177,9 +178,7 @@ export async function serve() {
           .query("SELECT id,state,tries,detail FROM deliveries WHERE dir=? ORDER BY rowid DESC")
           .all(dir);
       case "alert": {
-        const { subject, body } = z
-          .object({ subject: z.string().trim().min(1), body: z.string().trim().min(1) })
-          .parse(args);
+        const { subject, body } = protocol.alert.input.parse(args);
         const owners = JSON.parse(process.env.BRIEF_TELEGRAM_OWNERS || "{}")[dir];
         if (!owners?.length)
           throw new Error("Configure BRIEF_TELEGRAM_OWNERS for this project before sending an alert.");

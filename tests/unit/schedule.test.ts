@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { duration, parseConfig, serialize } from "../../schedule.ts";
+import { duration, parseConfig, serialize } from "../../src/schedule.ts";
 
 test("durations support zero tolerance and bound the scheduling horizon", () => {
   expect(duration("0ms")).toBe(0);

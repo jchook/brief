@@ -1,24 +1,19 @@
 # Project intake
 
-This project is being defined. Read HANDOFF.md for the owner's starting idea,
+A Brief project pursues an objective across sessions. Help the owner define
+what makes the work worth returning to as they learn more or conditions change.
+
+Read HANDOFF.md for the owner's starting idea,
 confirmed answers, and the next open question. In an unattended activation,
 leave the pending question for the owner and finish. During an interactive
 session, continue the interview from the handoff.
 
 ## Interview
 
-Start with the decision the work should help someone make. Ask one or two
-questions at a time. Use the answers to choose the next question. Ask for a
-concrete example when a word like “growth” could lead to different choices.
-Find out who makes the decision, what a good result looks like, which tradeoffs
-matter, and what would make a superficially promising result unusable.
-
-For a project about a person, build a working profile from what the owner or
-person actually tells you. For a career search, a question about a recent
-energizing or draining experience may reveal more than a job-title preference.
-Follow up on relevant skills, interests, time horizon, constraints, and examples
-of appealing opportunities. Distinguish the person's stated preferences from
-someone else's impressions. Record unknowns that would change the search.
+Start with what the owner wants to accomplish and how they would recognize
+progress. Ask one or two questions at a time. When a preference or tradeoff is
+unclear, ask the owner for an example from their own experience. Record whose
+judgment it reflects and which assumptions still need evidence.
 
 After each meaningful answer, save the facts and open questions before asking
 the next question. Keep HANDOFF.md short. Move detail into a project record and
@@ -44,8 +39,8 @@ Record the reason and any deadlines. The owner controls the actual schedule.
 
 Design records around what future sessions need to retrieve, compare, or update.
 Choose the simplest formats that suit this project and create the starting
-records using the confirmed answers. For a lead search this might mean a profile
-and a lead tracker with sources, fit, deadlines, review status, and feedback.
+records using the confirmed answers. Preserve enough evidence for a later
+session to compare a new approach with the strongest result so far.
 Explain in AGENTS.md where each kind of information belongs, how to recognize
 duplicates or stale entries, and when to revise the format as the work evolves.
 
