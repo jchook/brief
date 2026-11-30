@@ -38,6 +38,13 @@ shared guidance printed by `brief before-run`.
 
 With `--prepare`, Brief writes the intake files and prints the project path. Open that directory in your session and explicitly ask the assistant to run that project’s interview using `brief before-run`, `RUN.md`, and `HANDOFF.md`.
 
+## Chat about a recent run
+
+Use `brief chat trainer` to open the most recently updated saved session for
+that project, including a scheduled run. The harness waits for your question.
+If the project has no saved history, it opens a new interactive chat. Chat
+holds the same project lock as a run until you exit.
+
 ## Leave feedback between sessions
 
 If Tuesday’s dinner fell through, save that observation while it’s fresh.

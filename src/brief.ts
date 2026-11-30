@@ -177,7 +177,7 @@ Get started
     );
 
     if (executable) {
-      await manual(dir, "Begin the project interview with me.", true);
+      await manual(dir, "Begin the project interview with me.", "interactive");
     }
   })
 
@@ -208,9 +208,15 @@ Get started
   })
 
   .command(
-    "run <project:string:projects> [note:string]",
-    "Start a harness session in a project.",
+    "chat <project:string:projects>",
+    "Open an interactive chat in the project's most recently updated session.",
   )
+  .complete("projects", async () => [...(await catalog()).keys()].sort())
+  .action(async (_, name) => {
+    await manual(await projectDirectory(name), undefined, "chat");
+  })
+
+  .command("run <project:string:projects> [note:string]", "Start a harness session in a project.")
   .complete("projects", async () => [...(await catalog()).keys()].sort())
   .option(messageFlag, messageHelp)
   .option(fileFlag, fileHelp)
@@ -220,7 +226,11 @@ Get started
     const dir = await projectDirectory(name);
     const hasNote =
       edit || note !== undefined || options.message !== undefined || options.file !== undefined;
-    await manual(dir, hasNote ? await readMessage(note, options) : undefined, interactive);
+    await manual(
+      dir,
+      hasNote ? await readMessage(note, options) : undefined,
+      interactive ? "interactive" : "run",
+    );
   })
 
   .command(

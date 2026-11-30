@@ -10,6 +10,7 @@ import {
 } from "node:fs";
 import { createHash } from "node:crypto";
 import { basename, join } from "node:path";
+import { latestSession } from "./sessions.ts";
 import { projectAgents } from "./scheduling/schedule.ts";
 import { home } from "./projects.ts";
 
@@ -42,7 +43,13 @@ export function harnessExecutable() {
   return path;
 }
 
-export function launch(dir: string, prompt: string, fd: number, interactive = false) {
+export function launch(
+  dir: string,
+  prompt: string | undefined,
+  fd: number,
+  interactive = false,
+  session?: string,
+) {
   // The harness inherits the locked open file description even if Brief is killed.
   const { BRIEF_TELEGRAM_TOKEN, BRIEF_TELEGRAM_OWNERS, ...environment } = process.env;
   const { default: profile, ...subagents } = projectAgents(dir) ?? {};
@@ -66,10 +73,12 @@ export function launch(dir: string, prompt: string, fd: number, interactive = fa
     args.push("--config", file);
   }
   if (!interactive) args.push("-p");
-  return Bun.spawn([harnessExecutable(), ...args, prompt], {
+  if (session) args.push("--resume", session);
+  if (prompt !== undefined) args.push(prompt);
+  return Bun.spawn([harnessExecutable(), ...args], {
     cwd: dir,
     stdio: [interactive ? "inherit" : "ignore", "inherit", "inherit", fd],
-    env: { ...environment, BRIEF_PROJECT_DIR: dir, BRIEF_HOME: home },
+    env: { ...environment, PWD: dir, BRIEF_PROJECT_DIR: dir, BRIEF_HOME: home },
   });
 }
 
@@ -91,11 +100,17 @@ export function activation(dir: string, note?: string, missed = 0) {
     .join("\n\n");
 }
 
-export async function manual(dir: string, note?: string, interactive = false) {
+export async function manual(
+  dir: string,
+  note?: string,
+  mode: "run" | "interactive" | "chat" = "run",
+) {
   const fd = projectLock(dir);
   if (fd === null) throw new Error("This project already has a running Brief invocation.");
   try {
-    process.exitCode = await launch(dir, activation(dir, note), fd, interactive).exited;
+    const session = mode === "chat" ? await latestSession(dir) : undefined;
+    const prompt = mode === "chat" ? undefined : activation(dir, note);
+    process.exitCode = await launch(dir, prompt, fd, mode !== "run", session).exited;
   } finally {
     closeSync(fd);
   }
