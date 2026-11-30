@@ -6,7 +6,6 @@ import {
   lstatSync,
   mkdirSync,
   openSync,
-  readFileSync,
   realpathSync,
   renameSync,
   unlinkSync,
@@ -17,7 +16,14 @@ import { z } from "zod";
 import { catalog, home } from "../projects.ts";
 import { tryLock } from "../launch.ts";
 import { createScheduler } from "../scheduling/scheduler.ts";
-import { next, parseConfig, schedule, serialize, type Schedule } from "../scheduling/schedule.ts";
+import {
+  next,
+  parseConfig,
+  projectConfigText,
+  schedule,
+  serialize,
+  type Schedule,
+} from "../scheduling/schedule.ts";
 import { protocol } from "./protocol.ts";
 import { request, socket, socketDir } from "./client.ts";
 
@@ -72,8 +78,7 @@ export async function serve() {
   }
 
   function settings(dir: string) {
-    const file = join(dir, "brief.toml");
-    return parseConfig(existsSync(file) ? readFileSync(file, "utf8") : "");
+    return parseConfig(projectConfigText(dir));
   }
 
   function reload(dir: string) {
@@ -219,11 +224,11 @@ export async function serve() {
         const s = schedule.parse(args);
         next(s, Date.now());
         const file = join(dir, "brief.toml");
-        const { schedule: specs, feed } = settings(dir);
+        const { schedule: specs, ...options } = settings(dir);
         const updated = [...specs.filter((other) => other.name !== s.name), s];
 
         const tmp = file + "." + crypto.randomUUID();
-        writeFileSync(tmp, serialize(updated, feed), { flag: "wx" });
+        writeFileSync(tmp, serialize(updated, options), { flag: "wx" });
         renameSync(tmp, file);
         return apply(dir, updated);
       }

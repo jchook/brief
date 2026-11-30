@@ -78,6 +78,28 @@ Brief uses the first applicable setting below. Set the same environment variable
 | `XDG_DATA_HOME` (absolute path) | `$XDG_DATA_HOME/brief/projects` |
 | Default | `~/.local/share/brief/projects` |
 
+## Choose a project model
+
+Use `[agents.default]` in `brief.toml` for manual, interactive, and scheduled
+sessions. Choose a model ID from `omp models`. Brief passes `model` as
+`--model` and `thinking` as `--thinking`. Both settings are optional.
+
+```toml
+[agents.default]
+model = "openai/gpt-5.2"
+thinking = "medium"
+
+[agents.researcher]
+model = "openai/gpt-5.2"
+thinking = "high"
+```
+
+With OMP, each other table names an existing task agent. For example, if the
+project defines `researcher` in `.omp/agents/researcher.md`, its task runs
+use the second profile. Named overrides require a model and can include a
+thinking level. Brief supplies them through an OMP `--config` overlay.
+The agent definition still supplies its instructions and tools.
+
 ## Use vanilla Pi
 
 Brief uses Oh My Pi by default. If you have vanilla Pi installed, run `export BRIEF_HARNESS=pi` in your shell before creating a project, running a session, or starting the scheduler.

@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { Cron } from "croner";
 import { z } from "zod";
 
@@ -33,7 +35,29 @@ const feed = z.strictObject({
   chattiness: z.int().min(0).max(10).default(0),
   description: z.string().trim().max(280).optional(),
 });
-const config = z.strictObject({ schedule: z.array(schedule).default([]), feed: feed.optional() });
+const agent = z.strictObject({
+  model: z.string().trim().min(1).optional(),
+  thinking: z.enum(["off", "minimal", "low", "medium", "high", "xhigh", "max", "auto"]).optional(),
+});
+const agents = z
+  .object({ default: agent.optional() })
+  .catchall(agent.extend({ model: z.string().trim().min(1) }))
+  .optional();
+
+export function projectConfigText(dir: string) {
+  const file = join(dir, "brief.toml");
+  return existsSync(file) ? readFileSync(file, "utf8") : "";
+}
+
+export function projectAgents(dir: string) {
+  return z.object({ agents }).parse(Bun.TOML.parse(projectConfigText(dir))).agents;
+}
+
+const config = z.strictObject({
+  agents,
+  schedule: z.array(schedule).default([]),
+  feed: feed.optional(),
+});
 
 export function next(s: Schedule, from: number) {
   duration(s.tolerance);
@@ -53,7 +77,10 @@ export function parseConfig(text: string) {
   return settings;
 }
 
-export function serialize(schedules: Schedule[], settings?: z.infer<typeof feed>) {
+export function serialize(
+  schedules: Schedule[],
+  { feed: settings, agents }: Pick<z.infer<typeof config>, "feed" | "agents"> = {},
+) {
   const header = settings
     ? "[feed]\nchattiness = " +
       settings.chattiness +
@@ -61,7 +88,18 @@ export function serialize(schedules: Schedule[], settings?: z.infer<typeof feed>
       (settings.description ? "description = " + JSON.stringify(settings.description) + "\n" : "") +
       "\n"
     : "";
+  const profiles = Object.entries(agents ?? {}).map(
+    ([name, profile]) =>
+      "[agents." +
+      JSON.stringify(name) +
+      "]\n" +
+      Object.entries(profile)
+        .map(([key, value]) => key + " = " + JSON.stringify(value))
+        .join("\n") +
+      "\n\n",
+  );
   return (
+    profiles.join("") +
     header +
     schedules
       .map(
@@ -87,6 +125,6 @@ export function weekly() {
         note: "Review the handoff and advance the project objective.",
       },
     ],
-    { chattiness: 0 },
+    { feed: { chattiness: 0 } },
   );
 }

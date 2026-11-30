@@ -30,7 +30,7 @@ test("project wake-ups survive restart, expire individually, and reload through 
     b = join(home, "projects", "beta");
   writeFileSync(
     stub,
-    '#!/bin/sh\nprintf "%s\\n" "$2" >> log\ncase "$2" in *"Activation note: hold") touch entered; while [ ! -e release ]; do sleep .1; done;; esac\n',
+    '#!/bin/sh\nif [ "$1" = "--model" ]; then echo "$2" > selected-model; shift 2; fi\nif [ "$1" = "--thinking" ]; then echo "$2" > selected-level; shift 2; fi\nif [ "$1" = "--config" ]; then cp "$2" overlay; shift 2; fi\nprintf "%s\\n" "$2" >> log\ncase "$2" in *"Activation note: hold") touch entered; while [ ! -e release ]; do sleep .1; done;; esac\n',
   );
   chmodSync(stub, 0o700);
   const env = {
@@ -103,7 +103,7 @@ test("project wake-ups survive restart, expire individually, and reload through 
     await expect(call("project_feed_post", { text: "Silent" })).rejects.toThrow("disabled");
     writeFileSync(
       join(a, "brief.toml"),
-      '[feed]\nchattiness = 5\ndescription = "Plans workouts"\n',
+      '[agents.default]\nmodel = "fixture/coach"\nthinking = "medium"\n[agents.researcher]\nmodel = "fixture/research"\nthinking = "high"\n[feed]\nchattiness = 5\ndescription = "Plans workouts"\n',
     );
     const reader = new Client({ name: "beta-reader", version: "1" });
     await reader.connect(
@@ -150,6 +150,7 @@ test("project wake-ups survive restart, expire individually, and reload through 
     expect(readFileSync(join(a, "brief.toml"), "utf8")).toContain("FRI");
     const saved = readFileSync(join(a, "brief.toml"), "utf8");
     expect(Bun.TOML.parse(saved)).toMatchObject({
+      agents: { default: { model: "fixture/coach", thinking: "medium" } },
       feed: { chattiness: 5, description: "Plans workouts" },
     });
     writeFileSync(join(a, "brief.toml"), "invalid [");
@@ -157,6 +158,11 @@ test("project wake-ups survive restart, expire individually, and reload through 
     writeFileSync(join(a, "brief.toml"), saved);
     await call("schedule_wakeup", { after: "0s", note: "hold" });
     await until(() => existsSync(join(a, "entered")));
+    expect(readFileSync(join(a, "selected-model"), "utf8").trim()).toBe("fixture/coach");
+    expect(readFileSync(join(a, "selected-level"), "utf8").trim()).toBe("medium");
+    expect(JSON.parse(readFileSync(join(a, "overlay"), "utf8"))).toEqual({
+      task: { agentModelOverrides: { researcher: "fixture/research:high" } },
+    });
     expect(() => command("run", "alpha", "overlap")).toThrow("already has a running");
     await call("schedule_wakeup", { after: "0s", tolerance: "400ms", note: "expire" });
     await call("schedule_wakeup", { after: "0s", note: "follow-up" });

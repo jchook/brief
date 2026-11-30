@@ -1,7 +1,16 @@
 import { dlopen } from "bun:ffi";
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, realpathSync } from "node:fs";
+import {
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from "node:fs";
 import { createHash } from "node:crypto";
 import { basename, join } from "node:path";
+import { projectAgents } from "./scheduling/schedule.ts";
 import { home } from "./projects.ts";
 
 const libc = process.platform === "darwin" ? "/usr/lib/libSystem.B.dylib" : "libc.so.6";
@@ -36,7 +45,28 @@ export function harnessExecutable() {
 export function launch(dir: string, prompt: string, fd: number, interactive = false) {
   // The harness inherits the locked open file description even if Brief is killed.
   const { BRIEF_TELEGRAM_TOKEN, BRIEF_TELEGRAM_OWNERS, ...environment } = process.env;
-  return Bun.spawn([harnessExecutable(), ...(interactive ? [] : ["-p"]), prompt], {
+  const { default: profile, ...subagents } = projectAgents(dir) ?? {};
+  const args: string[] = [];
+  if (profile?.model) args.push("--model", profile.model);
+  if (profile?.thinking) args.push("--thinking", profile.thinking);
+  if (Object.keys(subagents).length) {
+    const overrides = Object.fromEntries(
+      Object.entries(subagents).map(([name, agent]) => [
+        name,
+        agent.thinking ? agent.model + ":" + agent.thinking : agent.model,
+      ]),
+    );
+    // The project lock keeps this overlay stable for the lifetime of the harness.
+    const configs = join(home, "harness-configs");
+    mkdirSync(configs, { recursive: true, mode: 0o700 });
+    const file = join(configs, hash(realpathSync(dir)) + ".json");
+    writeFileSync(file, JSON.stringify({ task: { agentModelOverrides: overrides } }), {
+      mode: 0o600,
+    });
+    args.push("--config", file);
+  }
+  if (!interactive) args.push("-p");
+  return Bun.spawn([harnessExecutable(), ...args, prompt], {
     cwd: dir,
     stdio: [interactive ? "inherit" : "ignore", "inherit", "inherit", fd],
     env: { ...environment, BRIEF_PROJECT_DIR: dir, BRIEF_HOME: home },
