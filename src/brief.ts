@@ -209,17 +209,18 @@ Get started
 
   .command(
     "run <project:string:projects> [note:string]",
-    "Start a non-interactive harness session in a project.",
+    "Start a harness session in a project.",
   )
   .complete("projects", async () => [...(await catalog()).keys()].sort())
   .option(messageFlag, messageHelp)
   .option(fileFlag, fileHelp)
+  .option("-i, --interactive", "Interact with the harness during the session.")
   .option("-e, --edit", "Compose an optional activation note in your editor.")
-  .action(async ({ edit, ...options }, name, note) => {
+  .action(async ({ edit, interactive, ...options }, name, note) => {
     const dir = await projectDirectory(name);
     const hasNote =
       edit || note !== undefined || options.message !== undefined || options.file !== undefined;
-    await manual(dir, hasNote ? await readMessage(note, options) : undefined);
+    await manual(dir, hasNote ? await readMessage(note, options) : undefined, interactive);
   })
 
   .command(
