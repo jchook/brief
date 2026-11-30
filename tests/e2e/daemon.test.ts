@@ -1,3 +1,6 @@
+import { Database } from "bun:sqlite";
+import { Brief } from "brief";
+import { daemonSocketDir } from "../../src/service/socket.ts";
 import { expect, test } from "bun:test";
 import {
   chmodSync,
@@ -39,12 +42,18 @@ test("project wake-ups survive restart, expire individually, and reload through 
     BRIEF_HARNESS: stub,
     BRIEF_PROJECT_DIR: a,
     BRIEF_TELEGRAM_TOKEN: "test-only",
-    BRIEF_TELEGRAM_OWNERS: JSON.stringify({ [a]: ["test-owner"] }),
+    BRIEF_TELEGRAM_OWNERS: JSON.stringify({ [a]: ["test-owner", "second"], [b]: ["test-owner"] }),
   };
   const preload = join(root, "preload.ts");
   writeFileSync(
     preload,
-    `const original=globalThis.fetch; globalThis.fetch=(url,options)=>String(url).startsWith("https://api.telegram.org/")?Promise.resolve(Response.json({ok:true})):original(url,options);`,
+    `import {appendFileSync} from "node:fs";
+    const original=globalThis.fetch;
+    globalThis.fetch=(url,options)=>{
+      if (!String(url).startsWith("https://api.telegram.org/")) return original(url,options);
+      appendFileSync(${JSON.stringify(join(root, "notifications"))}, options.body + "\\n");
+      return Promise.resolve(Response.json({ok:true}));
+    };`,
   );
   function command(...args: string[]) {
     const r = Bun.spawnSync([process.execPath, cli, ...args], { env, cwd: root });
@@ -72,6 +81,26 @@ test("project wake-ups survive restart, expire individually, and reload through 
   // Beta uses the original single-file project layout.
   rmSync(join(b, "RUN.md"));
   writeFileSync(join(b, "AGENTS.md"), "Observe independent runs.");
+  // Seed the original tables before the daemon adopts them into its migration history.
+  const previous = new Database(join(home, "scheduler.sqlite"), { create: true });
+  previous.run(`CREATE TABLE activity(id INTEGER PRIMARY KEY, project TEXT NOT NULL,
+    created_at TEXT NOT NULL, text TEXT NOT NULL);
+    CREATE INDEX activity_project_id ON activity(project, id);
+    INSERT INTO activity VALUES(1,'beta','2025-05-01T12:00:00.000Z','Initial plan');`);
+  previous.run(`CREATE TABLE wakes(id TEXT PRIMARY KEY, dir TEXT NOT NULL, at INTEGER NOT NULL,
+    deadline INTEGER NOT NULL, note TEXT NOT NULL, state TEXT NOT NULL, detail TEXT, reviewed INTEGER DEFAULT 0,
+    rule TEXT, attempts INTEGER DEFAULT 0, retry_at INTEGER DEFAULT 0);`);
+  const future = Date.now() + 3600000;
+  previous.run("INSERT INTO wakes(id,dir,at,deadline,note,state) VALUES(?,?,?,?,?,?)", [
+    "existing",
+    a,
+    future,
+    future,
+    "Review next week",
+    "pending",
+  ]);
+  previous.close();
+  const feedItems = new Brief({ home, project: a }).rpc.feedItems;
   let daemon = start();
   const client = new Client({ name: "scheduler-test", version: "1" });
   const transport = new StdioClientTransport({
@@ -98,9 +127,25 @@ test("project wake-ups survive restart, expire individually, and reload through 
   try {
     await ready();
     await client.connect(transport);
-    expect((await client.listTools()).tools.map((t) => t.name)).toContain("schedule_wakeup");
-    expect(await call("project_feed_get")).toEqual([]);
-    await expect(call("project_feed_post", { text: "Silent" })).rejects.toThrow("disabled");
+    const alphaWakes = new Brief({ home, project: a }).rpc.wakeups;
+    const betaWakes = new Brief({ home, project: b }).rpc.wakeups;
+    expect(await alphaWakes.list.query()).toMatchObject([{ id: "existing", state: "pending" }]);
+    expect(await betaWakes.cancel.mutate({ ids: ["existing"] })).toEqual({ changed: 0 });
+    expect(await alphaWakes.cancel.mutate({ ids: ["existing", "existing"] })).toEqual({
+      changed: 1,
+    });
+    const legacy = await fetch("http://localhost/request", {
+      unix: join(daemonSocketDir(home), "daemon.sock"),
+      method: "POST",
+      body: JSON.stringify({ action: "project_feed_get", args: {}, project: a }),
+    });
+    expect(legacy.status).toBe(200);
+    expect(await legacy.json()).toEqual(await feedItems.latest.query());
+    expect((await client.listTools()).tools.map((t) => t.name)).toContain("wakeups.schedule");
+    expect(await feedItems.latest.query()).toMatchObject([
+      { project: "beta", text: "Initial plan", urgency: "normal" },
+    ]);
+    await expect(call("feedItems.create", { text: "Silent" })).rejects.toThrow("disabled");
     writeFileSync(
       join(a, "brief.toml"),
       '[agents.default]\nmodel = "fixture/coach"\nthinking = "medium"\n[agents.researcher]\nmodel = "fixture/research"\nthinking = "high"\n[feed]\nchattiness = 5\ndescription = "Plans workouts"\n',
@@ -115,26 +160,28 @@ test("project wake-ups survive restart, expire individually, and reload through 
       }),
     );
     try {
-      const projects = await reader.callTool({ name: "list_projects", arguments: {} });
+      const projects = await reader.callTool({ name: "projects.list", arguments: {} });
       expect(JSON.parse((projects.content as { text: string }[])[0].text)).toContainEqual({
         name: "alpha",
         description: "Plans workouts",
         path: a,
       });
-      const post = await call("project_feed_post", { text: "Long run moved to Wednesday." });
+      const post = await call("feedItems.create", { text: "Long run moved to Wednesday." });
       const feed = await reader.callTool({
-        name: "project_feed_get",
+        name: "feedItems.latest",
         arguments: { projects: ["alpha"] },
       });
       expect(JSON.parse((feed.content as { text: string }[])[0].text)).toEqual([post]);
-      const later = await call("project_feed_post", { text: "Start time confirmed." });
+      const later = await feedItems.create.mutate({ text: "Start time confirmed." });
       expect(JSON.parse(command("feed", "alpha", "beta", "--limit", "1", "--json"))).toEqual([
         later,
       ]);
       expect(command("feed", "alpha")).toContain(post.text);
-      expect(command("feed", "beta")).toContain("No updates");
-      expect(await call("project_feed_get", { after_id: 0, limit: 1 })).toEqual([post]);
-      expect(await call("project_feed_get", { after_id: post.id })).toEqual([later]);
+      expect(command("feed", "unknown")).toContain("No updates");
+      expect(
+        await call("feedItems.latest", { projects: ["alpha"], after_id: 0, limit: 1 }),
+      ).toEqual([post]);
+      expect(await call("feedItems.latest", { after_id: post.id })).toEqual([later]);
     } finally {
       await reader.close();
     }
@@ -145,7 +192,7 @@ test("project wake-ups survive restart, expire individually, and reload through 
       tolerance: "2h",
       note: "Friday review",
     };
-    const [rule] = await call("set_schedule", newRule);
+    const [rule] = await call("schedules.set", newRule);
     expect(rule.next).toBe(JSON.parse(command("schedule", "reload"))[0].next);
     expect(readFileSync(join(a, "brief.toml"), "utf8")).toContain("FRI");
     const saved = readFileSync(join(a, "brief.toml"), "utf8");
@@ -156,7 +203,7 @@ test("project wake-ups survive restart, expire individually, and reload through 
     writeFileSync(join(a, "brief.toml"), "invalid [");
     expect(() => command("schedule", "reload")).toThrow();
     writeFileSync(join(a, "brief.toml"), saved);
-    await call("schedule_wakeup", { after: "0s", note: "hold" });
+    await call("wakeups.schedule", { after: "0s", note: "hold" });
     await until(() => existsSync(join(a, "entered")));
     expect(readFileSync(join(a, "selected-model"), "utf8").trim()).toBe("fixture/coach");
     expect(readFileSync(join(a, "selected-level"), "utf8").trim()).toBe("medium");
@@ -164,8 +211,8 @@ test("project wake-ups survive restart, expire individually, and reload through 
       task: { agentModelOverrides: { researcher: "fixture/research:high" } },
     });
     expect(() => command("run", "alpha", "overlap")).toThrow("already has a running");
-    await call("schedule_wakeup", { after: "0s", tolerance: "400ms", note: "expire" });
-    await call("schedule_wakeup", { after: "0s", note: "follow-up" });
+    await call("wakeups.schedule", { after: "0s", tolerance: "400ms", note: "expire" });
+    await call("wakeups.schedule", { after: "0s", note: "follow-up" });
     const beta = Bun.spawnSync(
       [process.execPath, cli, "wake", "--after", "0s", "--note", "independent"],
       {
@@ -182,27 +229,74 @@ test("project wake-ups survive restart, expire individually, and reload through 
     await daemon.exited;
     daemon = start();
     await ready();
-    expect(JSON.parse(command("feed", "--json"))).toHaveLength(2);
+    expect(JSON.parse(command("feed", "--json"))).toHaveLength(3);
     expect(() => command("run", "alpha", "still locked")).toThrow("already has a running");
-    await until(async () => (await call("list_missed_wakeups")).length === 1);
+    await until(async () => (await call("wakeups.missed")).length === 1);
     expect(readFileSync(join(a, "log"), "utf8")).not.toContain("Activation note: follow-up");
     writeFileSync(join(a, "release"), "");
     await until(async () =>
-      (await call("list_wakeups")).some((r: any) => r.note === "follow-up" && r.state === "done"),
+      (await call("wakeups.list")).some((r: any) => r.note === "follow-up" && r.state === "done"),
     );
     const log = readFileSync(join(a, "log"), "utf8");
     expect(log).toContain(`You are running the Brief project "alpha" in "${a}"`);
     expect(log).toContain("this project's RUN.md and HANDOFF.md");
     expect(log.match(/Activation note: follow-up/g)?.length).toBe(1);
     expect(log).not.toContain("Activation note: expire");
-    const [missed] = await call("list_missed_wakeups");
+    const [missed] = await call("wakeups.missed");
     expect(missed.note).toBe("expire");
     expect(JSON.parse(command("wake", "ack", missed.id)).changed).toBe(1);
-    expect(await call("list_missed_wakeups")).toEqual([]);
-    const pending = await call("schedule_wakeup", { after: "1h", note: "cancel" });
+    expect(await call("wakeups.missed")).toEqual([]);
+    const pending = await call("wakeups.schedule", { after: "1h", note: "cancel" });
     expect(JSON.parse(command("wake", "cancel", pending.id)).changed).toBe(1);
-    await call("alert_owner", { subject: "Deadline", body: "Please review." });
-    await until(() => JSON.parse(command("deliveries"))[0]?.state === "sent");
+    const subscriptions = new Brief({ home, project: a }).rpc.subscriptions;
+    expect(JSON.parse(command("subscriptions", "set", "normal", "test-owner"))).toMatchObject({
+      recipient: "test-owner",
+      minUrgency: "normal",
+    });
+    await subscriptions.set.mutate({ project: "alpha", recipient: "second", minUrgency: "off" });
+    expect(await subscriptions.list.query({ project: "beta" })).toEqual([
+      { recipient: "test-owner", minUrgency: "high" },
+    ]);
+    expect(await feedItems.create.mutate({ text: "Routine note", urgency: "low" })).toMatchObject({
+      urgency: "low",
+    });
+    const notified = () =>
+      existsSync(join(root, "notifications"))
+        ? readFileSync(join(root, "notifications"), "utf8")
+            .trim()
+            .split("\n")
+            .map((line) => JSON.parse(line))
+        : [];
+    expect(notified()).toEqual([]);
+    await feedItems.create.mutate({ text: "Next week's plan changed" });
+    await until(() => notified().length === 1);
+    const betaItems = new Brief({ home, project: b }).rpc.feedItems;
+    await expect(
+      betaItems.create.mutate({ text: "Critical at zero", urgency: "critical" }),
+    ).rejects.toThrow("disabled");
+    writeFileSync(join(b, "brief.toml"), "[feed]\nchattiness = 1");
+    for (const urgency of ["low", "normal", "high"] as const) {
+      await expect(betaItems.create.mutate({ text: "Routine", urgency })).rejects.toThrow(
+        "critical",
+      );
+    }
+    await betaItems.create.mutate({
+      text: "A slot opened for the next ten minutes",
+      urgency: "critical",
+    });
+    command("subscriptions", "set", "critical", "test-owner");
+    expect(JSON.parse(command("alert", "Deadline today", "Please review")).urgency).toBe("high");
+    const post = await call("feedItems.create", { text: "Deadline today", urgency: "critical" });
+    await until(() => notified().length === 3);
+    expect(notified().sort((a, b) => a.text.localeCompare(b.text))).toEqual([
+      { chat_id: "test-owner", text: "A slot opened for the next ten minutes" },
+      { chat_id: "test-owner", text: "Deadline today" },
+      { chat_id: "test-owner", text: "Next week's plan changed" },
+    ]);
+    expect(await feedItems.latest.query({ projects: ["alpha"], limit: 1 })).toEqual([post]);
+    expect(
+      JSON.parse(command("alert", "--critical", "Window open", "Confirm in five minutes")).urgency,
+    ).toBe("critical");
     command("serve", "stop");
     expect(await daemon.exited).toBe(0);
   } finally {

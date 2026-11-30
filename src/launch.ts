@@ -17,6 +17,7 @@ import { home } from "./projects.ts";
 const libc = process.platform === "darwin" ? "/usr/lib/libSystem.B.dylib" : "libc.so.6";
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 
+/** Try to acquire an exclusive lock without waiting. The caller owns the returned file descriptor. */
 export function tryLock(key: string, lockHome = home) {
   const locks = join(lockHome, "locks");
   mkdirSync(locks, { recursive: true, mode: 0o700 });
@@ -43,6 +44,7 @@ export function harnessExecutable() {
   return path;
 }
 
+/** Start the harness with a copy of the project lock so it stays locked even if Brief exits. */
 export function launch(
   dir: string,
   prompt: string | undefined,
@@ -50,7 +52,6 @@ export function launch(
   interactive = false,
   session?: string,
 ) {
-  // The harness inherits the locked open file description even if Brief is killed.
   const { BRIEF_TELEGRAM_TOKEN, BRIEF_TELEGRAM_OWNERS, ...environment } = process.env;
   const { default: profile, ...subagents } = projectAgents(dir) ?? {};
   const args: string[] = [];
@@ -94,7 +95,7 @@ export function activation(dir: string, note?: string, missed = 0) {
     beforeRun().trimEnd(),
     note && `Activation note: ${note}`,
     missed &&
-      `${missed} missed wake-up(s) await review. Use list_missed_wakeups or brief wake missed.`,
+      `${missed} missed wake-up(s) await review. Use wakeups.missed or brief wake missed.`,
   ]
     .filter(Boolean)
     .join("\n\n");

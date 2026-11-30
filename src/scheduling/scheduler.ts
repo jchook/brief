@@ -1,11 +1,12 @@
 import { Database } from "bun:sqlite";
 import { closeSync } from "node:fs";
-import { wakeInput } from "../service/protocol.ts";
+import { wakeInput } from "./wake.ts";
+import type { wakes, rules as ruleTable } from "../db/schema.ts";
 import { activation, launch, projectLock } from "../launch.ts";
 import { duration, next, type Schedule } from "./schedule.ts";
 
-type Wake = { id: string; dir: string; at: number; deadline: number; note: string; state: string };
-type Rule = { dir: string; name: string; spec: string; due: number };
+type Wake = typeof wakes.$inferSelect;
+type Rule = typeof ruleTable.$inferSelect;
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 type SchedulerOptions = {
@@ -14,17 +15,14 @@ type SchedulerOptions = {
   lockHome?: string;
 };
 
+/** Mark runs interrupted by a daemon restart as uncertain. */
 export function createScheduler(
   db: Database,
   { clock = Date.now, startHarness = launch, lockHome }: SchedulerOptions = {},
 ) {
-  db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;
-    CREATE TABLE IF NOT EXISTS wakes(id TEXT PRIMARY KEY, dir TEXT NOT NULL, at INTEGER NOT NULL,
-      deadline INTEGER NOT NULL, note TEXT NOT NULL, state TEXT NOT NULL, detail TEXT, reviewed INTEGER DEFAULT 0,
-      rule TEXT, attempts INTEGER DEFAULT 0, retry_at INTEGER DEFAULT 0);
-    CREATE INDEX IF NOT EXISTS wake_state ON wakes(state,at);
-    CREATE TABLE IF NOT EXISTS rules(dir TEXT,name TEXT,spec TEXT NOT NULL,due INTEGER NOT NULL,PRIMARY KEY(dir,name));
-    UPDATE wakes SET state='uncertain',detail='Daemon stopped during invocation' WHERE state='running';`);
+  db.run(
+    "UPDATE wakes SET state='uncertain',detail='Daemon stopped during invocation' WHERE state='running'",
+  );
 
   const addWake = db.query(
     "INSERT OR IGNORE INTO wakes(id,dir,at,deadline,note,rule,state) VALUES(?,?,?,?,?,?,'pending')",
@@ -33,6 +31,7 @@ export function createScheduler(
   const rules = db.query<Rule, [string]>("SELECT * FROM rules WHERE dir=? ORDER BY name");
   const wake = db.query<Wake, [string]>("SELECT * FROM wakes WHERE id=?");
 
+  /** Replace a project's recurring rules and preserve the next run of each unchanged rule. */
   function apply(dir: string, specs: Schedule[]) {
     db.transaction(() => {
       // Cancel pending wake-ups when their rule changes or disappears.
@@ -56,7 +55,7 @@ export function createScheduler(
 
     return rules
       .all(dir)
-      .map((r) => ({ ...JSON.parse(r.spec), next: new Date(r.due).toISOString() }));
+      .map((r) => ({ ...(JSON.parse(r.spec) as Schedule), next: new Date(r.due).toISOString() }));
   }
 
   function advanceRules(now: number) {
@@ -82,6 +81,7 @@ export function createScheduler(
     })();
   }
 
+  /** Advance recurring rules, expire overdue wake-ups, and return the oldest eligible wake-up per idle project. */
   function due() {
     const now = clock();
     advanceRules(now);
@@ -90,7 +90,6 @@ export function createScheduler(
       [now],
     );
 
-    // Only the oldest pending wake-up in each idle project can start.
     return db
       .query<Wake, [number, number]>(
         `SELECT * FROM wakes w WHERE state='pending' AND at<=? AND retry_at<=?
@@ -102,15 +101,16 @@ export function createScheduler(
   }
 
   function scheduleWake(dir: string, args: unknown) {
-    const a = wakeInput.parse(args);
-    if (!!a.at === !!a.after) throw new Error("Supply one of at or after.");
-    const at = a.at ? Date.parse(a.at) : clock() + duration(a.after!);
-    const deadline = at + duration(a.tolerance);
+    const { at: timestamp, after, tolerance, note } = wakeInput.parse(args);
+    if (Boolean(timestamp) === Boolean(after)) throw new Error("Supply one of at or after.");
+    const at = timestamp ? Date.parse(timestamp) : clock() + duration(after!);
+    const deadline = at + duration(tolerance);
     const id = crypto.randomUUID();
-    addWake.run(id, dir, at, deadline, a.note, null);
+    addWake.run(id, dir, at, deadline, note, null);
     return { id, at: new Date(at).toISOString(), latestStart: new Date(deadline).toISOString() };
   }
 
+  /** Run a pending wake-up under the project lock. Lock contention leaves it pending for the next tick. */
   async function execute(id: string) {
     let fd: number | null = null;
     let spawned = false;
@@ -123,7 +123,7 @@ export function createScheduler(
       }
 
       fd = projectLock(row.dir, lockHome);
-      if (fd === null) return; // Another launcher holds the lock. Reconsider next tick.
+      if (fd === null) return;
 
       const missed = db
         .query<{ n: number }, [string]>(

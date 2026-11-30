@@ -60,4 +60,4 @@ inspect. Keep the reminder that visitors retain their own assignment.
 
 Agree on a short public project description and whether to share updates with
 the owner and other projects. Record the description and the owner's choice of
-chattiness under [feed] in brief.toml. Leave chattiness at 0 for silence.
+chattiness under [feed] in brief.toml. Use 0 for silence or 1 for extremely time-sensitive breakthroughs only.

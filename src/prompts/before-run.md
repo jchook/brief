@@ -36,22 +36,21 @@ with these labels, each followed by one concise value:
 Choose a short state that describes the actual situation. Put supporting detail
 in the handoff or the project's own records.
 
-When timing matters, request a fresh session with the schedule_wakeup tool or
+When timing matters, request a fresh session with the wakeups.schedule tool or
 `brief wake --after 24h --tolerance 2h --note "Specific next action"`. Choose
 a start window that reflects how long the work remains useful. For recurring
-work, use set_schedule or edit brief.toml and run `brief schedule reload`.
-Check unreviewed missed work with list_missed_wakeups or `brief wake missed`.
+work, use schedules.set or edit brief.toml and run `brief schedule reload`.
+Check unreviewed missed work with wakeups.missed or `brief wake missed`.
 Acknowledge items after deciding which still warrant action. If the daemon is
-offline, record the timing or owner question in HANDOFF.md. Use alert_owner
-for urgent issues within the project's agreed scope.
+offline, record the timing or owner question in HANDOFF.md.
 
-Use list_projects to discover peers whose work could affect yours. Keep their
+Use projects.list to discover peers whose work could affect yours. Keep their
 names and why they matter in your own project notes. During a normal session,
-call project_feed_get with those names when recent changes could inform your
+call feedItems.latest with those names when recent changes could inform your
 work. For incremental reads, save the highest processed post ID for that list
 and pass it as after_id next time.
 
 Check [feed] chattiness in brief.toml before sharing. A missing setting or 0
-means silence. At 5, share changes another project or the owner could act on.
-At 10, smaller observations are welcome too. Use project_feed_post when you
-have something new to say. The owner and every project can read each post.
+disables all posts. At 1, publish only items with critical urgency. At 5, share changes another project or the owner could act on.
+At 10, smaller observations are welcome too. Use feedItems.create when you
+have something new to say. Set urgency to low for small observations, normal for actionable updates, or high for urgent issues. Reserve critical for breakthroughs that need immediate attention, and explain what changed and why waiting would lose the opportunity. The owner and every project can read each post.

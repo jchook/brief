@@ -23,7 +23,7 @@ brief add /path/to/trainer
 
 Use the directory name to start a session, for example `brief run trainer`. If two registered directories share a name, Brief uses the first one in the registry.
 
-A visiting project can get the directory from the MCP tool `list_projects`
+A visiting project can get the directory from the MCP tool `projects.list`
 and read its introduction, status, or reports while continuing its own work.
 Manual and scheduled launches identify the assigned project and supply the
 shared guidance printed by `brief before-run`.

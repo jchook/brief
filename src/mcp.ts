@@ -1,114 +1,83 @@
+import { Brief } from "./index.ts";
+import { latestFeedItems, createFeedItem } from "./service/feed.ts";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { request } from "./service/client.ts";
-import { protocol } from "./service/protocol.ts";
+import { z } from "zod";
+import { schedule } from "./scheduling/schedule.ts";
+import { wakeInput } from "./scheduling/wake.ts";
+import { wakeIds } from "./service/inputs.ts";
 
 export async function mcp(project?: string) {
   const server = new McpServer({ name: "brief", version: "0.1.0" });
 
-  async function reply(result: Promise<unknown>) {
-    return { content: [{ type: "text" as const, text: JSON.stringify(await result) }] };
+  const { rpc } = new Brief({ project });
+  const empty = z.strictObject({});
+
+  function tool<Input>(
+    name: string,
+    description: string,
+    inputSchema: z.ZodType<Input>,
+    call: (input: NoInfer<Input>) => Promise<unknown>,
+  ) {
+    server.registerTool(name, { description, inputSchema }, async (input) => ({
+      content: [{ type: "text", text: JSON.stringify(await call(input)) }],
+    }));
   }
 
-  server.registerTool(
-    "list_projects",
-    {
-      description: "Discover project names, descriptions, and directories for inspection.",
-      inputSchema: protocol.list_projects.input,
-    },
-    () => reply(request("list_projects", {}, project)),
+  tool(
+    "projects.list",
+    "Discover project names, descriptions, and directories for inspection.",
+    empty,
+    () => rpc.projects.list.query(),
   );
 
-  server.registerTool(
-    "project_feed_get",
-    {
-      description:
-        "Read recent updates across the selected projects, newest first. Omit projects for all. With after_id, read the earliest unread page and continue from its highest ID.",
-      inputSchema: protocol.project_feed_get.input,
-    },
-    (args) => reply(request("project_feed_get", args, project)),
+  tool(
+    "feedItems.latest",
+    "Read recent updates across the selected projects, newest first. Omit projects for all. With after_id, read the earliest unread page and continue from its highest ID.",
+    latestFeedItems,
+    rpc.feedItems.latest.query,
   );
 
-  server.registerTool(
-    "project_feed_post",
-    {
-      description: "Publish a short update visible to the owner and all Brief projects.",
-      inputSchema: protocol.project_feed_post.input,
-    },
-    (args) => reply(request("project_feed_post", args, project)),
+  tool(
+    "feedItems.create",
+    "Publish a feed item visible to all Brief projects. Urgency defaults to normal. Use high for urgent issues. Reserve critical for breakthroughs that need immediate attention. Chattiness 1 accepts only critical.",
+    createFeedItem,
+    rpc.feedItems.create.mutate,
   );
 
-  server.registerTool(
-    "schedule_wakeup",
-    {
-      description:
-        "Request a fresh project invocation. Supply at (with timezone) or after. Tolerance is the latest permissible start relative to the requested time.",
-      inputSchema: protocol.wake.input,
-    },
-    (args) => reply(request("wake", args, project)),
+  tool(
+    "wakeups.schedule",
+    "Request a fresh project invocation. Supply at (with timezone) or after. Tolerance is the latest permissible start relative to the requested time.",
+    wakeInput,
+    rpc.wakeups.schedule.mutate,
   );
 
-  server.registerTool(
-    "set_schedule",
-    {
-      description: "Create or replace a named recurring project schedule and apply it immediately.",
-      inputSchema: protocol.set_schedule.input,
-    },
-    (args) => reply(request("set_schedule", args, project)),
+  tool(
+    "schedules.set",
+    "Create or replace a named recurring project schedule and apply it immediately.",
+    schedule,
+    rpc.schedules.set.mutate,
   );
 
-  server.registerTool(
-    "reload_schedule",
-    {
-      description: "Reload this project's brief.toml.",
-      inputSchema: protocol.reload.input,
-    },
-    (args) => reply(request("reload", args, project)),
+  tool("schedules.reload", "Reload this project's brief.toml.", empty, () =>
+    rpc.schedules.reload.mutate(),
   );
 
-  server.registerTool(
-    "list_wakeups",
-    {
-      description: "List recorded and pending project wake-ups.",
-      inputSchema: protocol.list.input,
-    },
-    (args) => reply(request("list", args, project)),
+  tool("wakeups.list", "List recorded and pending project wake-ups.", empty, () =>
+    rpc.wakeups.list.query(),
   );
 
-  server.registerTool(
-    "cancel_wakeups",
-    {
-      description: "Cancel pending project wake-ups.",
-      inputSchema: protocol.cancel.input,
-    },
-    (args) => reply(request("cancel", args, project)),
+  tool("wakeups.cancel", "Cancel pending project wake-ups.", wakeIds, rpc.wakeups.cancel.mutate);
+
+  tool("wakeups.missed", "Read missed wake-ups awaiting review.", empty, () =>
+    rpc.wakeups.missed.query(),
   );
 
-  server.registerTool(
-    "list_missed_wakeups",
-    {
-      description: "Read missed wake-ups awaiting review.",
-      inputSchema: protocol.missed.input,
-    },
-    (args) => reply(request("missed", args, project)),
-  );
-
-  server.registerTool(
-    "acknowledge_missed",
-    {
-      description: "Mark selected missed wake-ups as reviewed.",
-      inputSchema: protocol.ack.input,
-    },
-    (args) => reply(request("ack", args, project)),
-  );
-
-  server.registerTool(
-    "alert_owner",
-    {
-      description: "Queue an urgent message for the project's configured owners.",
-      inputSchema: protocol.alert.input,
-    },
-    (args) => reply(request("alert", args, project)),
+  tool(
+    "wakeups.acknowledge",
+    "Mark selected missed wake-ups as reviewed.",
+    wakeIds,
+    rpc.wakeups.acknowledge.mutate,
   );
 
   await server.connect(new StdioServerTransport());

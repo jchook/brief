@@ -1,4 +1,7 @@
 #!/usr/bin/env bun
+import { z } from "zod";
+import { urgencies } from "./db/schema.ts";
+import { Brief } from "./index.ts";
 import { Command } from "@cliffy/command";
 import { CompletionsCommand } from "@cliffy/command/completions";
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
@@ -8,8 +11,11 @@ import { catalog, listProjects, projects, register, statusText } from "./project
 
 import { readMessage, messageFlag, fileFlag, messageHelp, fileHelp } from "./message.ts";
 import { manual, harnessExecutable, beforeRun } from "./launch.ts";
-import { request, show } from "./service/client.ts";
+
 import { weekly } from "./scheduling/schedule.ts";
+
+const brief = new Brief();
+const show = (value: unknown) => console.log(JSON.stringify(value, null, 2));
 
 function introduction(dir: string) {
   const name = basename(dir);
@@ -115,7 +121,7 @@ Get started
   .option("--limit <count:integer>", "Number of updates to show (1–100, default 25).")
   .option("--json", "Print updates as a JSON array.")
   .action(async ({ limit, json, color = process.stdout.isTTY }, ...names) => {
-    const posts = await request("project_feed_get", {
+    const posts = await brief.rpc.feedItems.latest.query({
       projects: names.length ? names : undefined,
       limit,
     });
@@ -124,11 +130,11 @@ Get started
       return console.log("No updates yet" + (names.length ? " from the selected projects." : "."));
     const clean = (value: string) =>
       value.replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/g, "");
-    const blocks = posts.map(({ project, created_at, text }) => {
+    const blocks = posts.map(({ project, created_at, text, urgency }) => {
       const date = new Date(created_at).toLocaleString();
       const name = clean(project).replaceAll("\n", " ");
       const header = color ? `\x1b[1m${name}\x1b[0m  \x1b[2m${date}\x1b[0m` : name + "  " + date;
-      return header + "\n  " + clean(text).replaceAll("\n", "\n  ");
+      return header + "  " + urgency + "\n  " + clean(text).replaceAll("\n", "\n  ");
     });
     console.log(blocks.join("\n\n"));
   })
@@ -245,10 +251,10 @@ Get started
       })
 
       .command("status", "Show daemon status.")
-      .action(async () => show(await request("status")))
+      .action(async () => show(await brief.rpc.daemon.status.query()))
 
       .command("stop", "Stop the daemon.")
-      .action(async () => show(await request("stop"))),
+      .action(async () => show(await brief.rpc.daemon.stop.mutate())),
   )
 
   .command("mcp", "Expose project tools over MCP stdio.")
@@ -263,7 +269,7 @@ Get started
       .description("Manage recurring project schedules.")
 
       .command("reload", "Apply brief.toml and print the next occurrences.")
-      .action(async () => show(await request("reload"))),
+      .action(async () => show(await brief.rpc.schedules.reload.mutate())),
   )
 
   .command(
@@ -279,35 +285,63 @@ Get started
 
       .action(async ({ at, after, tolerance, note, ...options }) =>
         show(
-          await request("wake", { at, after, tolerance, note: await readMessage(note, options) }),
+          await brief.rpc.wakeups.schedule.mutate({
+            at,
+            after,
+            tolerance,
+            note: await readMessage(note, options),
+          }),
         ),
       )
 
       .command("ls", "List wake-ups.")
-      .action(async () => show(await request("list")))
+      .action(async () => show(await brief.rpc.wakeups.list.query()))
 
       .command("missed", "List unreviewed missed work.")
-      .action(async () => show(await request("missed")))
+      .action(async () => show(await brief.rpc.wakeups.missed.query()))
 
       .command("ack <ids...:string>", "Acknowledge missed work.")
-      .action(async (_, ...ids) => show(await request("ack", { ids })))
+      .action(async (_, ...ids) => show(await brief.rpc.wakeups.acknowledge.mutate({ ids })))
 
       .command("cancel <ids...:string>", "Cancel pending work.")
-      .action(async (_, ...ids) => show(await request("cancel", { ids }))),
+      .action(async (_, ...ids) => show(await brief.rpc.wakeups.cancel.mutate({ ids }))),
   )
 
   .command(
     "alert <subject:string> [body:string]",
-    "Queue an urgent message for the project owners.",
+    "Publish a high-urgency feed item and notify subscribed owners.",
   )
   .option(messageFlag, messageHelp)
   .option(fileFlag, fileHelp)
+  .option("--critical", "Reserve for breakthroughs that need immediate attention.")
   .action(async (options, subject, body) =>
-    show(await request("alert", { subject, body: await readMessage(body, options) })),
+    show(
+      await brief.rpc.feedItems.create.mutate({
+        text: subject + "\n\n" + (await readMessage(body, options)),
+        urgency: options.critical ? "critical" : "high",
+      }),
+    ),
   )
 
-  .command("deliveries", "Show outbound alert delivery status.")
-  .action(async () => show(await request("deliveries")))
+  .command(
+    "subscriptions",
+    new Command()
+      .description("Manage Telegram notification thresholds for this project.")
+      .action(async () => show(await brief.rpc.subscriptions.list.query()))
+
+      .command(
+        "set <level:string> [recipient:string]",
+        "Notify at low, normal, high or critical urgency, or turn notifications off.",
+      )
+      .action(async (_, level, recipient) =>
+        show(
+          await brief.rpc.subscriptions.set.mutate({
+            minUrgency: z.enum([...urgencies, "off"]).parse(level),
+            recipient,
+          }),
+        ),
+      ),
+  )
 
   .command("completions", new CompletionsCommand());
 

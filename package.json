@@ -4,10 +4,15 @@
   "dependencies": {
     "@cliffy/command": "npm:@jsr/cliffy__command@^1.3.1",
     "@modelcontextprotocol/sdk": "^1.32.2",
+    "@trpc/client": "11",
+    "@trpc/server": "11",
     "bunqueue": "^2.9.23",
     "croner": "^11.0.1",
+    "drizzle-orm": "0.45",
+    "drizzle-zod": "0.8",
     "zod": "^4.6.7"
   },
+  "exports": "./src/index.ts",
   "bin": {
     "brief": "./src/brief.ts"
   },
@@ -29,6 +34,7 @@
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
     "@types/bun": "^1.4.5",
+    "drizzle-kit": "0.31",
     "typescript": "^7.0.2",
     "vitepress": "^1.6.4"
   }

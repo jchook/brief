@@ -1,7 +1,8 @@
 import { once } from "node:events";
 import { shutdownManager } from "bunqueue/client";
 import { openActivationQueue } from "../../src/scheduling/activation-queue.ts";
-import { Database } from "bun:sqlite";
+import { openDatabase } from "../../src/db/open.ts";
+import type { Database } from "bun:sqlite";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -15,7 +16,7 @@ let prompts: string[];
 let scheduler: ReturnType<typeof createScheduler>;
 
 function openScheduler() {
-  db = new Database(join(project, "scheduler.sqlite"), { create: true, strict: true });
+  db = openDatabase(join(project, "scheduler.sqlite")).$client;
   return createScheduler(db, {
     clock: () => now,
     lockHome: project,

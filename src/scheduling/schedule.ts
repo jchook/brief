@@ -128,3 +128,7 @@ export function weekly() {
     { feed: { chattiness: 0 } },
   );
 }
+
+export function projectSettings(dir: string) {
+  return parseConfig(projectConfigText(dir));
+}

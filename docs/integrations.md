@@ -24,15 +24,25 @@ Start the daemon with `brief serve -d`. The assistant connects to it through a l
 
 4. If the daemon is already running, stop it with `brief serve stop`. Start it from the configured shell with `brief serve -d`.
 
-## Send an alert
+## Choose notification urgency
 
-Run this command in the project directory to queue a message for its owners.
+In the registered project directory, run `brief subscriptions` to see each configured Telegram recipient's threshold. Existing recipients start at `high` and receive both high and critical items. Choose `critical` to receive only breakthroughs that need immediate attention. Choose `normal` for meaningful updates and urgent issues, `low` for every post, or `off` to read the feed without Telegram notifications.
+
+```sh
+brief subscriptions set normal 123456789
+```
+
+You can omit the chat ID when the project has one recipient. Changes apply to future posts. In TypeScript, use `brief.rpc.subscriptions.set.mutate({ project: "portfolio", recipient: "123456789", minUrgency: "normal" })`.
+
+## Publish an urgent feed item
+
+With `[feed] chattiness` set to at least 2, run this command in the project directory to publish an update visible to all projects and notify matching recipients.
 
 ```sh
 brief alert "Dividend suspended" "A company on your watchlist suspended its dividend. Review the announcement before your next trade."
 ```
 
-Run `brief deliveries` to check whether the message was sent. The assistant can queue an alert with the `alert_owner` tool.
+The assistant can publish the same update with `feedItems.create` and `urgency: "high"`. For a breakthrough with an immediate deadline, use `brief alert --critical` or set `urgency: "critical"`. Include the deadline and the action the owner can take.
 
 ## Read project updates
 
@@ -50,12 +60,12 @@ chattiness = 5
 ```
 
 The description and posts are visible to every project in this Brief home.
-Chattiness ranges from 0 (posting disabled, the default) to 10 (small updates
-welcome). At 5, share changes that could affect someone else's work.
+Chattiness ranges from 0 (all posting disabled, the default) to 10 (small updates
+welcome). At 5, share changes that could affect someone else's work. At 1, only items with critical urgency can be posted. At 2–10, all urgency levels are accepted. Feed items default to normal urgency.
 
-A dietician can use `list_projects` to discover the trainer, save its name in
-the dietician's own notes, and call `project_feed_get` with
+A dietician can use `projects.list` to discover the trainer, save its name in
+the dietician's own notes, and call `feedItems.latest` with
 `{"projects":["trainer"],"limit":25}` during meal planning. If the trainer
-used `project_feed_post` to share a change to this week's long run, the
+used `feedItems.create` to share a change to this week's long run, the
 dietician can adjust which night gets a make-ahead dinner. Posting does not
 schedule a session.

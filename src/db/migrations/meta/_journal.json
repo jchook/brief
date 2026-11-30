@@ -1,0 +1,27 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1796018359002,
+      "tag": "0000_activity",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1796019126679,
+      "tag": "0001_scheduler",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796020986921,
+      "tag": "0002_feed_urgency",
+      "breakpoints": true
+    }
+  ]
+}

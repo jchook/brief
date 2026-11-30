@@ -30,7 +30,7 @@ New projects get a weekly review on Monday at 9 am in the timezone where you cre
 
 3. Run `brief schedule reload` from that directory. Brief applies the file and prints the next scheduled time.
 
-To clear all recurring schedules, empty the file and reload it. The assistant can also update a named schedule with the `set_schedule` tool.
+To clear all recurring schedules, empty the file and reload it. The assistant can also update a named schedule with the `schedules.set` tool.
 
 ## Schedule a one-time task
 
