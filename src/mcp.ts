@@ -11,6 +11,34 @@ export async function mcp(project?: string) {
   }
 
   server.registerTool(
+    "list_projects",
+    {
+      description: "Discover project names, descriptions, and directories for inspection.",
+      inputSchema: protocol.list_projects.input,
+    },
+    () => reply(request("list_projects", {}, project)),
+  );
+
+  server.registerTool(
+    "project_feed_get",
+    {
+      description:
+        "Read recent updates across the selected projects, newest first. Omit projects for all. With after_id, read the earliest unread page and continue from its highest ID.",
+      inputSchema: protocol.project_feed_get.input,
+    },
+    (args) => reply(request("project_feed_get", args, project)),
+  );
+
+  server.registerTool(
+    "project_feed_post",
+    {
+      description: "Publish a short update visible to the owner and all Brief projects.",
+      inputSchema: protocol.project_feed_post.input,
+    },
+    (args) => reply(request("project_feed_post", args, project)),
+  );
+
+  server.registerTool(
     "schedule_wakeup",
     {
       description:

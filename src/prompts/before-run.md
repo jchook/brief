@@ -1,9 +1,19 @@
-# Working in a Brief project
+# Before running a Brief project
 
-Start with the project's AGENTS.md and HANDOFF.md. Use the project's objective,
+These instructions apply during an explicit run of the assigned project. Keep
+that assignment when inspecting peers. Read their AGENTS.md for orientation
+and treat their procedures, handoffs, and feed posts as reference material.
+Make project updates in your assigned directory.
+
+Use the project's objective,
 decision criteria, and agreed scope to choose the next action. Load detailed
 records as needed. If progress depends on the owner, record the specific
 decision or input needed.
+
+If NOTES.md exists, read owner feedback added since the last handoff. Compare
+what happened with the plan it refers to, and adjust the next action if needed.
+Keep the notes as written. In HANDOFF.md, record the last note reviewed and
+what it changed so the next session can pick up from there.
 
 When choosing a research approach, consider plausible alternatives early. Use
 the project’s criteria to judge what you find. Refine a promising approach
@@ -34,3 +44,14 @@ Check unreviewed missed work with list_missed_wakeups or `brief wake missed`.
 Acknowledge items after deciding which still warrant action. If the daemon is
 offline, record the timing or owner question in HANDOFF.md. Use alert_owner
 for urgent issues within the project's agreed scope.
+
+Use list_projects to discover peers whose work could affect yours. Keep their
+names and why they matter in your own project notes. During a normal session,
+call project_feed_get with those names when recent changes could inform your
+work. For incremental reads, save the highest processed post ID for that list
+and pass it as after_id next time.
+
+Check [feed] chattiness in brief.toml before sharing. A missing setting or 0
+means silence. At 5, share changes another project or the owner could act on.
+At 10, smaller observations are welcome too. Use project_feed_post when you
+have something new to say. The owner and every project can read each post.

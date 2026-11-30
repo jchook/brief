@@ -4,7 +4,7 @@ Brief runs fresh assistant sessions for work that evolves over time. A trainer, 
 
 ## Find the code for a change
 
-- **Project setup and instructions.** `src/brief.ts` defines the CLI and creates project files. `brief create` uses `src/prompts/onboarding.md` for the first interview. `brief init` writes instructions for an objective the owner already knows. Edit `src/prompts/base-prompt.md` for guidance shared by sessions working in those projects. This repository's `AGENTS.md` is for contributors to Brief.
+- **Project setup and instructions.** `src/brief.ts` defines the CLI and creates project files. `brief create` uses `src/prompts/onboarding.md` for the first interview. `brief init` writes instructions for an objective the owner already knows. Edit `src/prompts/before-run.md` for guidance shared by sessions working in those projects. This repository's `AGENTS.md` is for contributors to Brief.
 - **Project discovery and status.** `src/projects.ts` finds registered projects and reads their `STATUS.md` for `brief ls`. Within a project, `HANDOFF.md` tells the next session where to resume.
 - **Daemon requests.** The CLI and MCP tools share request and response schemas in `src/service/protocol.ts`. Follow a request from `src/brief.ts` or `src/mcp.ts` through `src/service/client.ts` to its handler in `src/service/daemon.ts`.
 - **Scheduled sessions.** `src/scheduling/schedule.ts` parses recurring schedules. `src/scheduling/scheduler.ts` records wake-ups in SQLite and decides which can run. `src/scheduling/activation-queue.ts` delivers due work to the worker. Manual and scheduled sessions use the project lock and harness launcher in `src/launch.ts`.

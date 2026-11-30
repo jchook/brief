@@ -6,8 +6,10 @@ In a terminal, `brief ls` groups the status, next action, and path under each pr
 
 | File | What to look for |
 | --- | --- |
-| `AGENTS.md` | The objective, working procedure, and decisions that need your input. |
+| `AGENTS.md` | A visitor’s introduction to the project and its records. |
+| `RUN.md` | The objective, working procedure, and decisions that need your input. |
 | `HANDOFF.md` | Recent work, relevant files, and where the next session should start. |
+| `NOTES.md` | Timestamped feedback from the owner, added with `brief note`. |
 | `STATUS.md` | The status and next action shown by `brief ls`. |
 | `brief.toml` | The project’s recurring schedules. |
 
@@ -21,6 +23,11 @@ brief add /path/to/trainer
 
 Use the directory name to start a session, for example `brief run trainer`. If two registered directories share a name, Brief uses the first one in the registry.
 
+A visiting project can get the directory from the MCP tool `list_projects`
+and read its introduction, status, or reports while continuing its own work.
+Manual and scheduled launches identify the assigned project and supply the
+shared guidance printed by `brief before-run`.
+
 ## Choose how to create a project
 
 | When you have… | Command |
@@ -29,7 +36,37 @@ Use the directory name to start a session, for example `brief run trainer`. If t
 | A defined objective, ready to work on | `brief init trainer "Every Monday, review my workout log and adjust this week’s plan."` |
 | An open assistant session for the interview | `brief create --prepare trainer` |
 
-With `--prepare`, Brief writes the intake files and prints the project path. Open that directory in your session and ask the assistant to follow `AGENTS.md`.
+With `--prepare`, Brief writes the intake files and prints the project path. Open that directory in your session and explicitly ask the assistant to run that project’s interview using `brief before-run`, `RUN.md`, and `HANDOFF.md`.
+
+## Leave feedback between sessions
+
+If Tuesday’s dinner fell through, save that observation while it’s fresh.
+
+```sh
+brief note meal-planner -m "Tuesday ran late. We still have the lentils."
+```
+
+The next session reads the note when it reviews the plan. Saving a note works
+with the daemon offline and leaves the project on its normal schedule.
+
+## Enter longer messages
+
+For `note`, `create`, `init`, `wake`, and the body of an `alert`, omit the
+text to compose it in `VISUAL`, then `EDITOR` in order of preference. The
+terminal fallback is `vi`. Use a blocking editor command such as `code --wait`.
+Saving an empty message cancels the operation.
+
+```sh
+brief note meal-planner
+brief create meal-planner --file idea.md
+brief init trainer --file training-objective.md
+brief run trainer --edit
+```
+
+These commands accept `-m` for inline text and `--file` (or `-F`) for a
+file. Use `--file -` to read standard input. A plain `brief run trainer`
+starts the session immediately. In scripts, `create --prepare` can still
+prepare an interview without a starting idea.
 
 ## Choose a storage location
 

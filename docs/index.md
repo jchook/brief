@@ -30,7 +30,7 @@ Choose a short name and describe the work you want the assistant to do.
 brief create trainer "Each week, adjust my workout plan based on what I logged."
 ```
 
-Brief opens an interactive session. The assistant asks what you’re training for, how many days you can train, and where you’ll record your workouts. It writes the agreed instructions to `AGENTS.md` in the new project directory.
+Brief opens an interactive session. The assistant asks what you’re training for, how many days you can train, and where you’ll record your workouts. It writes the agreed instructions to `RUN.md` in the new project directory.
 
 ## Return to the project
 

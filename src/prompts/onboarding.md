@@ -33,7 +33,7 @@ with the owner before replacing these intake instructions.
 ## Write the project instructions
 
 Write the agreed objective, selection criteria, scope, recurring procedure,
-and definition of a useful deliverable in AGENTS.md. Recommend an activation
+and definition of a useful deliverable in RUN.md. Recommend an activation
 cadence based on how often the inputs change or the owner needs to act.
 Record the reason and any deadlines. The owner controls the actual schedule.
 
@@ -41,7 +41,7 @@ Design records around what future sessions need to retrieve, compare, or update.
 Choose the simplest formats that suit this project and create the starting
 records using the confirmed answers. Preserve enough evidence for a later
 session to compare a new approach with the strongest result so far.
-Explain in AGENTS.md where each kind of information belongs, how to recognize
+Explain in RUN.md where each kind of information belongs, how to recognize
 duplicates or stale entries, and when to revise the format as the work evolves.
 
 Keep the startup reading small. Give future sessions a short handoff and pointers
@@ -54,5 +54,10 @@ the findings. Make the procedure executable by a single session as well.
 Finish by writing the first concrete next action and any remaining uncertainties
 in HANDOFF.md. Show the owner the resulting files and the proposed cadence.
 
-When replacing these intake instructions, retain the paragraph about running
-`brief base-prompt` in the final AGENTS.md.
+Replace the interview in RUN.md with the agreed procedure. Update AGENTS.md
+with a short project introduction and pointers to the records visitors can
+inspect. Keep the reminder that visitors retain their own assignment.
+
+Agree on a short public project description and whether to share updates with
+the owner and other projects. Record the description and the owner's choice of
+chattiness under [feed] in brief.toml. Leave chattiness at 0 for silence.

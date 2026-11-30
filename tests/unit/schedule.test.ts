@@ -17,6 +17,6 @@ test("project schedules preserve quoted notes and reject duplicate names", () =>
     tolerance: "2h",
     note: 'Review "urgent" items\nthen report.',
   };
-  expect(parseConfig(serialize([rule]))).toEqual([rule]);
+  expect(parseConfig(serialize([rule])).schedule).toEqual([rule]);
   expect(() => parseConfig(serialize([rule, rule]))).toThrow("unique");
 });

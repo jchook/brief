@@ -1,18 +1,26 @@
 #!/usr/bin/env bun
 import { Command } from "@cliffy/command";
 import { CompletionsCommand } from "@cliffy/command/completions";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 
 import { catalog, listProjects, projects, register, statusText } from "./projects.ts";
 
-import { manual, harnessExecutable } from "./launch.ts";
+import { readMessage, messageFlag, fileFlag, messageHelp, fileHelp } from "./message.ts";
+import { manual, harnessExecutable, beforeRun } from "./launch.ts";
 import { request, show } from "./service/client.ts";
 import { weekly } from "./scheduling/schedule.ts";
 
-const basePromptReference =
-  "At the start of each session, run `brief base-prompt` for current shared guidance unless its output is already in the activation prompt. If Brief is unavailable, continue using this file and HANDOFF.md.";
-const readBasePrompt = () => readFile(join(import.meta.dir, "prompts", "base-prompt.md"), "utf8");
+function introduction(dir: string) {
+  const name = basename(dir);
+  return `# ${name}
+
+This directory holds the ${name} Brief project. See STATUS.md for its latest
+summary and next action. RUN.md describes its objective and working procedure.
+When visiting from another project, use these files as background for your own
+assignment. Follow RUN.md when explicitly asked to run ${name}.
+`;
+}
 
 async function scaffold(dir: string, instructions: string, handoff: string, status: string) {
   const existing = (await catalog()).get(basename(dir));
@@ -25,10 +33,8 @@ async function scaffold(dir: string, instructions: string, handoff: string, stat
   await Promise.all(["research", "reports"].map((folder) => mkdir(join(dir, folder))));
   await writeFile(join(dir, "HANDOFF.md"), handoff);
   await writeFile(join(dir, "STATUS.md"), status);
-  await writeFile(
-    join(dir, "AGENTS.md"),
-    instructions.trimEnd() + "\n\n" + basePromptReference + "\n",
-  );
+  await writeFile(join(dir, "RUN.md"), instructions);
+  await writeFile(join(dir, "AGENTS.md"), introduction(dir));
   await writeFile(join(dir, "brief.toml"), weekly());
 
   // Configure the project’s MCP server for omp.
@@ -58,10 +64,16 @@ decision or future event, record that dependency and finish.
 `,
     `# Handoff
 
-New project. Read the objective in AGENTS.md, then take the first useful step.
+New project. Read the objective in RUN.md, then take the first useful step.
 `,
     statusText("ready", "Project objective recorded.", "Take the first step toward the objective."),
   );
+}
+
+async function projectDirectory(name: string) {
+  const dir = (await catalog()).get(name);
+  if (!dir) throw new Error(`Unknown project "${name}". See brief ls.`);
+  return dir;
 }
 
 const projectName = /^[a-z0-9][a-z0-9._-]*$/i;
@@ -89,14 +101,37 @@ Get started
     this.showHelp();
   })
 
-  .command("base-prompt", "Print the current shared instructions for a project session.")
+  .command("before-run", "Print shared instructions for an explicit project run.")
+  .alias("base-prompt")
   .action(async () => {
-    process.stdout.write(await readBasePrompt());
+    process.stdout.write(beforeRun());
   })
 
   .command("ls", "List projects and their current status.")
   .option("--json", "Print project records as a JSON array.")
   .action(listProjects)
+
+  .command("feed [projects...:string]", "Read recent updates from all or selected projects.")
+  .option("--limit <count:integer>", "Number of updates to show (1–100, default 25).")
+  .option("--json", "Print updates as a JSON array.")
+  .action(async ({ limit, json, color = process.stdout.isTTY }, ...names) => {
+    const posts = await request("project_feed_get", {
+      projects: names.length ? names : undefined,
+      limit,
+    });
+    if (json) return show(posts);
+    if (!posts.length)
+      return console.log("No updates yet" + (names.length ? " from the selected projects." : "."));
+    const clean = (value: string) =>
+      value.replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/g, "");
+    const blocks = posts.map(({ project, created_at, text }) => {
+      const date = new Date(created_at).toLocaleString();
+      const name = clean(project).replaceAll("\n", " ");
+      const header = color ? `\x1b[1m${name}\x1b[0m  \x1b[2m${date}\x1b[0m` : name + "  " + date;
+      return header + "\n  " + clean(text).replaceAll("\n", "\n  ");
+    });
+    console.log(blocks.join("\n\n"));
+  })
 
   .command("add <path:file>", "Register an existing project directory.")
   .action(async (_, path) => {
@@ -107,8 +142,10 @@ Get started
     "create <project:project> [idea:string]",
     "Work with your harness to define a project and its recurring procedure.",
   )
+  .option(messageFlag, messageHelp)
+  .option(fileFlag, fileHelp)
   .option("--prepare", "Create the intake files for an existing harness session.")
-  .action(async ({ prepare }, name, idea) => {
+  .action(async ({ prepare, ...options }, name, idea) => {
     if (!prepare && (!process.stdin.isTTY || !process.stdout.isTTY)) {
       throw new Error(
         "Open a terminal for the project interview, or use --prepare to set up the project in an existing harness session.",
@@ -118,12 +155,19 @@ Get started
     const executable = prepare ? undefined : harnessExecutable();
     const dir = join(projects, name);
     const instructions = await readFile(join(import.meta.dir, "prompts", "onboarding.md"), "utf8");
+    const emptyIntake =
+      prepare &&
+      !process.stdin.isTTY &&
+      idea === undefined &&
+      options.message === undefined &&
+      options.file === undefined;
+    const startingIdea = emptyIntake ? undefined : await readMessage(idea, options);
     const handoff = [
       "# Handoff",
-      idea?.trim()
-        ? `Starting idea from the owner:\n\n${idea.trim()}`
+      startingIdea
+        ? `Starting idea from the owner:\n\n${startingIdea}`
         : "Ask the owner for their starting idea.",
-      "The interactive intake is pending. Follow the interview in AGENTS.md.",
+      "The interactive intake is pending. Follow the interview in RUN.md.",
     ].join("\n\n");
     await scaffold(
       dir,
@@ -133,21 +177,34 @@ Get started
     );
 
     if (executable) {
-      await manual(
-        dir,
-        "Read AGENTS.md and HANDOFF.md. Begin the project interview with me.",
-        true,
-      );
+      await manual(dir, "Begin the project interview with me.", true);
     }
   })
 
   .command(
-    "init <project:project> <objective:string>",
+    "init <project:project> [objective:string]",
     "Create a project with a long-term objective.",
   )
-  .action(async (_, name, objective) => {
-    if (!objective.trim()) throw new Error("Provide a non-empty objective.");
-    await init(name, join(projects, name), objective.trim());
+  .option(messageFlag, messageHelp)
+  .option(fileFlag, fileHelp)
+  .action(async (options, name, objective) => {
+    await init(name, join(projects, name), await readMessage(objective, options));
+  })
+
+  .command(
+    "note <project:string:projects> [text:string]",
+    "Save owner feedback for the next project session.",
+  )
+  .complete("projects", async () => [...(await catalog()).keys()].sort())
+  .option(messageFlag, messageHelp)
+  .option(fileFlag, fileHelp)
+  .action(async (options, name, text) => {
+    const dir = await projectDirectory(name);
+    const message = await readMessage(text, options);
+    await appendFile(join(dir, "NOTES.md"), `\n## ${new Date().toISOString()}\n\n${message}\n`, {
+      mode: 0o600,
+    });
+    console.log(`Saved note for ${name}.`);
   })
 
   .command(
@@ -155,10 +212,14 @@ Get started
     "Start a non-interactive harness session in a project.",
   )
   .complete("projects", async () => [...(await catalog()).keys()].sort())
-  .action(async (_, name, note) => {
-    const dir = (await catalog()).get(name);
-    if (!dir) throw new Error(`Unknown project "${name}". See brief ls.`);
-    await manual(dir, note);
+  .option(messageFlag, messageHelp)
+  .option(fileFlag, fileHelp)
+  .option("-e, --edit", "Compose an optional activation note in your editor.")
+  .action(async ({ edit, ...options }, name, note) => {
+    const dir = await projectDirectory(name);
+    const hasNote =
+      edit || note !== undefined || options.message !== undefined || options.file !== undefined;
+    await manual(dir, hasNote ? await readMessage(note, options) : undefined);
   })
 
   .command(
@@ -201,9 +262,14 @@ Get started
       .option("--at <timestamp:string>", "Start time including timezone.")
       .option("--after <duration:string>", "Delay such as 2h.")
       .option("--tolerance <duration:string>", "Allowed lateness (default 1m).")
-      .option("--note <text:string>", "Instructions for this invocation.", { required: true })
-      .action(async ({ at, after, tolerance, note }) =>
-        show(await request("wake", { at, after, tolerance, note })),
+      .option("--note <text:string>", "Instructions for this invocation.")
+      .option(messageFlag, messageHelp)
+      .option(fileFlag, fileHelp)
+
+      .action(async ({ at, after, tolerance, note, ...options }) =>
+        show(
+          await request("wake", { at, after, tolerance, note: await readMessage(note, options) }),
+        ),
       )
 
       .command("ls", "List wake-ups.")
@@ -220,10 +286,14 @@ Get started
   )
 
   .command(
-    "alert <subject:string> <body:string>",
+    "alert <subject:string> [body:string]",
     "Queue an urgent message for the project owners.",
   )
-  .action(async (_, subject, body) => show(await request("alert", { subject, body })))
+  .option(messageFlag, messageHelp)
+  .option(fileFlag, fileHelp)
+  .action(async (options, subject, body) =>
+    show(await request("alert", { subject, body: await readMessage(body, options) })),
+  )
 
   .command("deliveries", "Show outbound alert delivery status.")
   .action(async () => show(await request("deliveries")))

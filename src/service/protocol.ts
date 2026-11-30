@@ -30,7 +30,31 @@ const wakes = z.array(
   }),
 );
 
+const post = z.object({
+  id: z.int().positive(),
+  project: z.string(),
+  created_at: z.iso.datetime(),
+  text: z.string(),
+});
+
 export const protocol = {
+  list_projects: {
+    input: empty,
+    result: z.array(z.object({ name: z.string(), description: z.string(), path: z.string() })),
+  },
+  project_feed_get: {
+    input: z.strictObject({
+      projects: z.array(z.string().min(1)).optional(),
+      limit: z.int().min(1).max(100).default(25),
+      after_id: z.int().nonnegative().optional(),
+    }),
+    result: z.array(post),
+  },
+  project_feed_post: {
+    input: z.strictObject({ text: z.string().trim().min(1).max(1000) }),
+    result: post,
+  },
+
   status: {
     input: empty,
     result: z.object({ pid: z.number(), home: z.string(), log: z.string(), running: z.number() }),

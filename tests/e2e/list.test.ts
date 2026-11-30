@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { cpSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import pkg from "../../package.json";
@@ -37,6 +37,12 @@ test("ls selects plain, styled, or JSON output from the CLI flags", () => {
         path: join(home, "projects", "sample"),
       },
     ]);
+    const dir = brief("create", "--prepare", "coach").trim();
+    const agents = join(dir, "AGENTS.md");
+    const run = join(dir, "RUN.md");
+    expect(readFileSync(agents, "utf8")).toContain("When visiting");
+    expect(readFileSync(run, "utf8")).toContain("## Interview");
+    expect(brief("before-run")).toBe(brief("base-prompt"));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

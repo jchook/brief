@@ -29,7 +29,11 @@ export const schedule = z
   .strict();
 export type Schedule = z.infer<typeof schedule>;
 
-const config = z.object({ schedule: z.array(schedule).default([]) }).strict();
+const feed = z.strictObject({
+  chattiness: z.int().min(0).max(10).default(0),
+  description: z.string().trim().max(280).optional(),
+});
+const config = z.strictObject({ schedule: z.array(schedule).default([]), feed: feed.optional() });
 
 export function next(s: Schedule, from: number) {
   duration(s.tolerance);
@@ -41,34 +45,48 @@ export function next(s: Schedule, from: number) {
 }
 
 export function parseConfig(text: string) {
-  const schedules = config.parse(Bun.TOML.parse(text)).schedule;
+  const settings = config.parse(Bun.TOML.parse(text));
+  const schedules = settings.schedule;
   if (new Set(schedules.map((s) => s.name)).size !== schedules.length)
     throw new Error("Schedule names must be unique.");
   for (const s of schedules) next(s, Date.now());
-  return schedules;
+  return settings;
 }
 
-export function serialize(schedules: Schedule[]) {
-  return schedules
-    .map(
-      (s) =>
-        "[[schedule]]\n" +
-        Object.entries(s)
-          .map(([k, v]) => k + " = " + JSON.stringify(v))
-          .join("\n") +
-        "\n",
-    )
-    .join("\n");
+export function serialize(schedules: Schedule[], settings?: z.infer<typeof feed>) {
+  const header = settings
+    ? "[feed]\nchattiness = " +
+      settings.chattiness +
+      "\n" +
+      (settings.description ? "description = " + JSON.stringify(settings.description) + "\n" : "") +
+      "\n"
+    : "";
+  return (
+    header +
+    schedules
+      .map(
+        (s) =>
+          "[[schedule]]\n" +
+          Object.entries(s)
+            .map(([k, v]) => k + " = " + JSON.stringify(v))
+            .join("\n") +
+          "\n",
+      )
+      .join("\n")
+  );
 }
 
 export function weekly() {
-  return serialize([
-    {
-      name: "weekly-review",
-      cron: "0 9 * * MON",
-      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-      tolerance: "2h",
-      note: "Review the handoff and advance the project objective.",
-    },
-  ]);
+  return serialize(
+    [
+      {
+        name: "weekly-review",
+        cron: "0 9 * * MON",
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        tolerance: "2h",
+        note: "Review the handoff and advance the project objective.",
+      },
+    ],
+    { chattiness: 0 },
+  );
 }

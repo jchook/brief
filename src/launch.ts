@@ -1,7 +1,7 @@
 import { dlopen } from "bun:ffi";
-import { closeSync, mkdirSync, openSync, readFileSync, realpathSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, realpathSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { home } from "./projects.ts";
 
 const libc = process.platform === "darwin" ? "/usr/lib/libSystem.B.dylib" : "libc.so.6";
@@ -43,12 +43,16 @@ export function launch(dir: string, prompt: string, fd: number, interactive = fa
   });
 }
 
+export const beforeRun = () =>
+  readFileSync(join(import.meta.dir, "prompts", "before-run.md"), "utf8");
+
 export function activation(dir: string, note?: string, missed = 0) {
-  readFileSync(join(dir, "AGENTS.md"), "utf8");
-  const base = readFileSync(join(import.meta.dir, "prompts", "base-prompt.md"), "utf8").trimEnd();
+  const procedure = existsSync(join(dir, "RUN.md")) ? "RUN.md" : "AGENTS.md";
+  readFileSync(join(dir, procedure), "utf8");
   return [
-    "Review AGENTS.md and HANDOFF.md, then advance your project objective.",
-    "Current output of `brief base-prompt`:\n\n" + base,
+    `You are running the Brief project ${JSON.stringify(basename(dir))} in ${JSON.stringify(dir)}.`,
+    `Read this project's ${procedure} and HANDOFF.md, then advance its objective.`,
+    beforeRun().trimEnd(),
     note && `Activation note: ${note}`,
     missed &&
       `${missed} missed wake-up(s) await review. Use list_missed_wakeups or brief wake missed.`,
@@ -61,12 +65,7 @@ export async function manual(dir: string, note?: string, interactive = false) {
   const fd = projectLock(dir);
   if (fd === null) throw new Error("This project already has a running Brief invocation.");
   try {
-    process.exitCode = await launch(
-      dir,
-      interactive ? note! : activation(dir, note),
-      fd,
-      interactive,
-    ).exited;
+    process.exitCode = await launch(dir, activation(dir, note), fd, interactive).exited;
   } finally {
     closeSync(fd);
   }

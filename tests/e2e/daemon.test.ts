@@ -69,6 +69,9 @@ test("project wake-ups survive restart, expire individually, and reload through 
   }
   command("init", "alpha", "Observe timing.");
   command("init", "beta", "Observe independent runs.");
+  // Beta uses the original single-file project layout.
+  rmSync(join(b, "RUN.md"));
+  writeFileSync(join(b, "AGENTS.md"), "Observe independent runs.");
   let daemon = start();
   const client = new Client({ name: "scheduler-test", version: "1" });
   const transport = new StdioClientTransport({
@@ -96,6 +99,45 @@ test("project wake-ups survive restart, expire individually, and reload through 
     await ready();
     await client.connect(transport);
     expect((await client.listTools()).tools.map((t) => t.name)).toContain("schedule_wakeup");
+    expect(await call("project_feed_get")).toEqual([]);
+    await expect(call("project_feed_post", { text: "Silent" })).rejects.toThrow("disabled");
+    writeFileSync(
+      join(a, "brief.toml"),
+      '[feed]\nchattiness = 5\ndescription = "Plans workouts"\n',
+    );
+    const reader = new Client({ name: "beta-reader", version: "1" });
+    await reader.connect(
+      new StdioClientTransport({
+        command: process.execPath,
+        args: [cli, "mcp", "--project", b],
+        cwd: root,
+        env: { ...env } as Record<string, string>,
+      }),
+    );
+    try {
+      const projects = await reader.callTool({ name: "list_projects", arguments: {} });
+      expect(JSON.parse((projects.content as { text: string }[])[0].text)).toContainEqual({
+        name: "alpha",
+        description: "Plans workouts",
+        path: a,
+      });
+      const post = await call("project_feed_post", { text: "Long run moved to Wednesday." });
+      const feed = await reader.callTool({
+        name: "project_feed_get",
+        arguments: { projects: ["alpha"] },
+      });
+      expect(JSON.parse((feed.content as { text: string }[])[0].text)).toEqual([post]);
+      const later = await call("project_feed_post", { text: "Start time confirmed." });
+      expect(JSON.parse(command("feed", "alpha", "beta", "--limit", "1", "--json"))).toEqual([
+        later,
+      ]);
+      expect(command("feed", "alpha")).toContain(post.text);
+      expect(command("feed", "beta")).toContain("No updates");
+      expect(await call("project_feed_get", { after_id: 0, limit: 1 })).toEqual([post]);
+      expect(await call("project_feed_get", { after_id: post.id })).toEqual([later]);
+    } finally {
+      await reader.close();
+    }
     const newRule = {
       name: "weekly-review",
       cron: "0 9 * * FRI",
@@ -107,6 +149,9 @@ test("project wake-ups survive restart, expire individually, and reload through 
     expect(rule.next).toBe(JSON.parse(command("schedule", "reload"))[0].next);
     expect(readFileSync(join(a, "brief.toml"), "utf8")).toContain("FRI");
     const saved = readFileSync(join(a, "brief.toml"), "utf8");
+    expect(Bun.TOML.parse(saved)).toMatchObject({
+      feed: { chattiness: 5, description: "Plans workouts" },
+    });
     writeFileSync(join(a, "brief.toml"), "invalid [");
     expect(() => command("schedule", "reload")).toThrow();
     writeFileSync(join(a, "brief.toml"), saved);
@@ -124,10 +169,14 @@ test("project wake-ups survive restart, expire individually, and reload through 
     );
     expect(beta.exitCode).toBe(0);
     await until(() => existsSync(join(b, "log")));
+    expect(readFileSync(join(b, "log"), "utf8")).toContain(
+      "this project's AGENTS.md and HANDOFF.md",
+    );
     daemon.kill("SIGKILL");
     await daemon.exited;
     daemon = start();
     await ready();
+    expect(JSON.parse(command("feed", "--json"))).toHaveLength(2);
     expect(() => command("run", "alpha", "still locked")).toThrow("already has a running");
     await until(async () => (await call("list_missed_wakeups")).length === 1);
     expect(readFileSync(join(a, "log"), "utf8")).not.toContain("Activation note: follow-up");
@@ -136,6 +185,8 @@ test("project wake-ups survive restart, expire individually, and reload through 
       (await call("list_wakeups")).some((r: any) => r.note === "follow-up" && r.state === "done"),
     );
     const log = readFileSync(join(a, "log"), "utf8");
+    expect(log).toContain(`You are running the Brief project "alpha" in "${a}"`);
+    expect(log).toContain("this project's RUN.md and HANDOFF.md");
     expect(log.match(/Activation note: follow-up/g)?.length).toBe(1);
     expect(log).not.toContain("Activation note: expire");
     const [missed] = await call("list_missed_wakeups");

@@ -59,6 +59,10 @@ export async function serve() {
       tries INTEGER DEFAULT 0,due INTEGER,detail TEXT);
     UPDATE deliveries SET state='uncertain' WHERE state='sending';`);
 
+  db.exec(`CREATE TABLE IF NOT EXISTS activity(
+    id INTEGER PRIMARY KEY, project TEXT NOT NULL, created_at TEXT NOT NULL, text TEXT NOT NULL);
+    CREATE INDEX IF NOT EXISTS activity_project_id ON activity(project, id);`);
+
   const known = new Set<string>();
 
   function apply(dir: string, specs: Schedule[]) {
@@ -67,9 +71,13 @@ export async function serve() {
     return result;
   }
 
-  function reload(dir: string) {
+  function settings(dir: string) {
     const file = join(dir, "brief.toml");
-    return apply(dir, existsSync(file) ? parseConfig(readFileSync(file, "utf8")) : []);
+    return parseConfig(existsSync(file) ? readFileSync(file, "utf8") : "");
+  }
+
+  function reload(dir: string) {
+    return apply(dir, settings(dir).schedule);
   }
 
   async function discover() {
@@ -158,13 +166,52 @@ export async function serve() {
       return { stopping: true };
     }
 
+    if (action === "project_feed_get") {
+      const { projects, limit, after_id } = protocol.project_feed_get.input.parse(args);
+      const filter = projects ? " AND project IN (SELECT value FROM json_each(?))" : "";
+      const params = projects ? [JSON.stringify(projects)] : [];
+      // With a cursor, take the earliest unread page so a busy feed cannot skip posts.
+      const order = after_id === undefined ? "DESC" : "ASC";
+      return db
+        .query(`SELECT * FROM (
+        SELECT * FROM activity WHERE id > ? ${filter} ORDER BY id ${order} LIMIT ?
+      ) ORDER BY id DESC`)
+        .all(after_id ?? 0, ...params, limit);
+    }
+
     // The remaining requests need a registered project.
     const dir = realpathSync(project);
     const paths = await catalog();
-    if (![...paths.values()].some((p) => existsSync(p) && realpathSync(p) === dir))
-      throw new Error("Run this command in a registered project directory.");
+    const entry = [...paths].find(([, p]) => existsSync(p) && realpathSync(p) === dir);
+    if (!entry) throw new Error("Run this command in a registered project directory.");
 
     switch (action) {
+      case "list_projects": {
+        const records = [];
+        for (const [name, path] of paths) {
+          if (!existsSync(path)) continue;
+          let description = "";
+          try {
+            description = settings(path).feed?.description ?? "";
+          } catch (e) {
+            console.error(path, errorText(e));
+          }
+          records.push({ name, description, path });
+        }
+        return records.sort((a, b) => a.name.localeCompare(b.name));
+      }
+
+      case "project_feed_post": {
+        const { text } = protocol.project_feed_post.input.parse(args);
+        if (!settings(dir).feed?.chattiness)
+          throw new Error(
+            "Posting is disabled. Set [feed] chattiness in brief.toml to 1–10 to share updates.",
+          );
+        return db
+          .query("INSERT INTO activity(project,created_at,text) VALUES(?,?,?) RETURNING *")
+          .get(entry[0], new Date().toISOString(), text);
+      }
+
       case "reload":
         return reload(dir);
 
@@ -172,11 +219,11 @@ export async function serve() {
         const s = schedule.parse(args);
         next(s, Date.now());
         const file = join(dir, "brief.toml");
-        const specs = existsSync(file) ? parseConfig(readFileSync(file, "utf8")) : [];
+        const { schedule: specs, feed } = settings(dir);
         const updated = [...specs.filter((other) => other.name !== s.name), s];
 
         const tmp = file + "." + crypto.randomUUID();
-        writeFileSync(tmp, serialize(updated), { flag: "wx" });
+        writeFileSync(tmp, serialize(updated, feed), { flag: "wx" });
         renameSync(tmp, file);
         return apply(dir, updated);
       }
