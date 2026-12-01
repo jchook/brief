@@ -49,7 +49,7 @@ export function launch(
   dir: string,
   prompt: string | undefined,
   fd: number,
-  interactive = false,
+  mode: "scheduled" | "run" | "interactive" | "chat" = "scheduled",
   session?: string,
 ) {
   const { BRIEF_TELEGRAM_TOKEN, BRIEF_TELEGRAM_OWNERS, ...environment } = process.env;
@@ -73,11 +73,14 @@ export function launch(
     });
     args.push("--config", file);
   }
+  const interactive = mode === "interactive" || mode === "chat";
   if (!interactive) args.push("-p");
   if (session) args.push("--resume", session);
   if (prompt !== undefined) args.push(prompt);
   return Bun.spawn([harnessExecutable(), ...args], {
     cwd: dir,
+    // A terminal interrupt for the daemon must leave scheduled sessions free to finish.
+    detached: mode === "scheduled",
     stdio: [interactive ? "inherit" : "ignore", "inherit", "inherit", fd],
     env: { ...environment, PWD: dir, BRIEF_PROJECT_DIR: dir, BRIEF_HOME: home },
   });
@@ -94,8 +97,7 @@ export function activation(dir: string, note?: string, missed = 0) {
     `Read this project's ${procedure} and HANDOFF.md, then advance its objective.`,
     beforeRun().trimEnd(),
     note && `Activation note: ${note}`,
-    missed &&
-      `${missed} missed wake-up(s) await review. Use wakeups.missed or brief wake missed.`,
+    missed && `${missed} missed wake-up(s) await review. Use wakeups.missed or brief wake missed.`,
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -111,7 +113,7 @@ export async function manual(
   try {
     const session = mode === "chat" ? await latestSession(dir) : undefined;
     const prompt = mode === "chat" ? undefined : activation(dir, note);
-    process.exitCode = await launch(dir, prompt, fd, mode !== "run", session).exited;
+    process.exitCode = await launch(dir, prompt, fd, mode, session).exited;
   } finally {
     closeSync(fd);
   }

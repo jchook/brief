@@ -73,10 +73,11 @@ test("the daemon resumes pending wake-ups after a restart", async () => {
     if (r.exitCode) throw new Error(r.stderr.toString());
     return r.stdout.toString();
   }
-  function start() {
+  function start(shutdownTimeout = "30s") {
     return Bun.spawn([process.execPath, "--preload", preload, cli, "serve"], {
-      env,
+      env: { ...env, BRIEF_SHUTDOWN_TIMEOUT: shutdownTimeout },
       cwd: root,
+      detached: true,
       stdout: "ignore",
       stderr: "inherit",
     });
@@ -238,8 +239,14 @@ test("the daemon resumes pending wake-ups after a restart", async () => {
     expect(readFileSync(join(b, "log"), "utf8")).toContain(
       "this project's AGENTS.md and HANDOFF.md",
     );
-    daemon.kill("SIGKILL");
-    await daemon.exited;
+    // A terminal sends Ctrl-C to the whole foreground process group.
+    process.kill(-daemon.pid, "SIGINT");
+    await until(() => existsSync(join(a, "draining")));
+    expect(JSON.parse(command("serve", "status")).running).toBeGreaterThan(0);
+    daemon.kill("SIGTERM");
+    await until(() => daemon.exitCode !== null || daemon.signalCode !== null);
+    expect(await daemon.exited).toBe(143);
+    rmSync(join(a, "draining"));
     const registry = join(home, "projects.list");
     writeFileSync(registry, "relative/path\n");
     daemon = start();
@@ -329,6 +336,33 @@ test("the daemon resumes pending wake-ups after a restart", async () => {
     expect(
       JSON.parse(command("alert", "--critical", "Window open", "Confirm in five minutes")).urgency,
     ).toBe("critical");
+    const terminated = await betaWakes.schedule.mutate({ after: "0s", note: "hold" });
+    await until(() => existsSync(join(b, "entered")));
+    daemon.kill("SIGTERM");
+    await until(() => existsSync(join(a, "draining")));
+    process.kill(-daemon.pid, "SIGINT");
+    await until(() => daemon.exitCode !== null || daemon.signalCode !== null);
+    expect(await daemon.exited).toBe(130);
+    daemon = start("500ms");
+    await ready();
+    expect(await betaWakes.list.query()).toContainEqual(
+      expect.objectContaining({ id: terminated.id, state: "uncertain" }),
+    );
+    writeFileSync(join(b, "release"), "");
+    rmSync(join(a, "entered"));
+    rmSync(join(a, "release"));
+    const stalled = await alphaWakes.schedule.mutate({ after: "0s", note: "hold" });
+    await until(() => existsSync(join(a, "entered")));
+    command("serve", "stop");
+    await until(() => daemon.exitCode !== null);
+    expect(await daemon.exited).toBe(1);
+    writeFileSync(join(a, "release"), "");
+    rmSync(join(a, "draining"));
+    daemon = start();
+    await ready();
+    expect(await alphaWakes.list.query()).toContainEqual(
+      expect.objectContaining({ id: stalled.id, state: "uncertain" }),
+    );
     writeFileSync(
       stub,
       `#!/bin/sh
@@ -354,6 +388,7 @@ exec "$BRIEF_TEST_BUN" "$BRIEF_TEST_CLI" wake --after 0s --note "Next session"
     }
   } finally {
     writeFileSync(join(a, "release"), "");
+    writeFileSync(join(b, "release"), "");
     writeFileSync(join(a, "draining"), "");
     await client.close();
     if (daemon.exitCode === null) daemon.kill("SIGKILL");

@@ -12,6 +12,15 @@ Run `brief serve -d` to start the daemon in the background. It uses the harness 
 | Check whether it’s running | `brief serve status` |
 | Stop it | `brief serve stop` |
 
+`brief serve stop`, Ctrl-C, and SIGTERM pause new sessions and give active
+sessions up to 30 seconds to finish. Set `BRIEF_SHUTDOWN_TIMEOUT` when starting
+the daemon to change that deadline, for example `BRIEF_SHUTDOWN_TIMEOUT=5m`.
+During shutdown, either Ctrl-C or SIGTERM exits the daemon immediately.
+
+A completed shutdown exits with code 0. If the deadline expires, the daemon
+exits with code 1. A surviving harness holds its project lock until it exits.
+On restart, Brief marks any session it stopped tracking as uncertain.
+
 ## Change a recurring schedule
 
 New projects get a weekly review on Monday at 9 am in the timezone where you created the project.

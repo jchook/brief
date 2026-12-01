@@ -18,7 +18,7 @@ import { join } from "node:path";
 import { catalog, home } from "../projects.ts";
 import { tryLock } from "../launch.ts";
 import { createScheduler } from "../scheduling/scheduler.ts";
-import { projectSettings, type Schedule } from "../scheduling/schedule.ts";
+import { duration, projectSettings, type Schedule } from "../scheduling/schedule.ts";
 import { daemonSocketDir } from "./socket.ts";
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -45,6 +45,9 @@ export async function detach() {
 }
 
 export async function serve() {
+  const shutdownTimeout = duration(process.env.BRIEF_SHUTDOWN_TIMEOUT ?? "30s");
+  if (shutdownTimeout < 1 || shutdownTimeout > 2 ** 31 - 1)
+    throw new Error("BRIEF_SHUTDOWN_TIMEOUT must be between 1ms and 2147483647ms.");
   const lock = tryLock("daemon");
   if (lock === null) throw new Error("A Brief daemon already holds the service lock.");
 
@@ -105,9 +108,21 @@ export async function serve() {
 
   let stopping = false;
 
-  function stop() {
+  function stop(signal?: NodeJS.Signals) {
+    if (stopping) return;
     stopping = true;
+    // Either signal now uses its default action, even if the CLI started the drain.
+    process.off("SIGINT", stop);
+    process.off("SIGTERM", stop);
     activations.worker.pause();
+    const hint = process.stderr.isTTY
+      ? `Press Ctrl-C${signal === "SIGINT" ? " again" : ""} to exit immediately.`
+      : "Send SIGTERM to exit immediately.";
+    console.error("Draining active work. " + hint);
+    setTimeout(() => {
+      console.error("Brief shutdown timed out.");
+      process.exit(1);
+    }, shutdownTimeout);
   }
 
   function context(project: string) {
@@ -145,8 +160,8 @@ export async function serve() {
     },
   });
 
-  process.on("SIGTERM", stop);
   process.on("SIGINT", stop);
+  process.on("SIGTERM", stop);
 
   console.log(`Brief listening on ${socket}`);
 
