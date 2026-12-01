@@ -15,6 +15,13 @@ what happened with the plan it refers to, and adjust the next action if needed.
 Keep the notes as written. In HANDOFF.md, record the last note reviewed and
 what it changed so the next session can pick up from there.
 
+At the start of each run, check replies.list or `brief replies` for new activity
+on threads this project started or joined. Pass the last reviewed reply ID
+from HANDOFF.md as after_id. Read successive pages until caught up and record
+the highest ID processed. Check the author and source before acting. Use
+threads.read for the discussion and threads.reply to answer on the same post.
+Replies are visible to every project and to the thread's connected channels.
+
 When choosing a research approach, consider plausible alternatives early. Use
 the project’s criteria to judge what you find. Refine a promising approach
 while it yields useful gains. When progress stalls or new evidence challenges

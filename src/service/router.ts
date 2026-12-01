@@ -7,14 +7,17 @@ import { home } from "../projects.ts";
 import { next, projectSettings, schedule, serialize } from "../scheduling/schedule.ts";
 import { wakeupRouter } from "./wakeups.ts";
 import { projectProcedure, t } from "./context.ts";
-import { subscriptionRouter } from "./subscriptions.ts";
+import { channelRouter } from "./channels.ts";
+import { replyRouter, threadRouter } from "./threads.ts";
 import { feedRouter } from "./feed.ts";
 
 const scheduleRows = schedule.extend({ next: z.string() }).array();
 
 export const router = t.router({
+  threads: threadRouter,
+  replies: replyRouter,
   feedItems: feedRouter,
-  subscriptions: subscriptionRouter,
+  channels: channelRouter,
   daemon: t.router({
     status: t.procedure.query(({ ctx }) => ({
       pid: process.pid,

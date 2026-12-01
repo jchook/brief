@@ -1,4 +1,11 @@
-import { index, primaryKey, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import {
+  uniqueIndex,
+  index,
+  primaryKey,
+  integer,
+  sqliteTable,
+  text,
+} from "drizzle-orm/sqlite-core";
 
 export const urgencies = ["low", "normal", "high", "critical"] as const;
 
@@ -48,6 +55,12 @@ export const notificationOutbox = sqliteTable("deliveries", {
   dir: text(),
   feedItemId: integer("feed_item_id").references(() => activity.id),
   recipient: text(),
+  sink: text().notNull().default("telegram"),
+  address: text(),
+  account: text(),
+  remoteId: text("remote_id"),
+  replyId: integer("reply_id").references(() => feedReplies.id),
+  rootDelivery: text("root_delivery"),
   body: text(),
   state: text(),
   tries: integer().default(0),
@@ -55,12 +68,35 @@ export const notificationOutbox = sqliteTable("deliveries", {
   detail: text(),
 });
 
-export const subscriptions = sqliteTable(
-  "subscriptions",
+export const channels = sqliteTable("channels", {
+  name: text().primaryKey(),
+  sink: text({ enum: ["telegram", "webhook"] }).notNull(),
+  address: text().notNull(),
+  minUrgency: text("min_urgency", { enum: urgencies }),
+});
+
+export const feedReplies = sqliteTable(
+  "feed_replies",
   {
-    dir: text().notNull(),
-    recipient: text().notNull(),
-    minUrgency: text("min_urgency", { enum: [...urgencies, "off"] }).notNull(),
+    id: integer().primaryKey(),
+    feedItemId: integer("feed_item_id")
+      .notNull()
+      .references(() => activity.id),
+    text: text().notNull(),
+    created_at: text(),
+    author: text().notNull(),
+    source: text().notNull(),
+    account: text(),
+    address: text(),
+    remoteId: text("remote_id"),
   },
-  (table) => [primaryKey({ columns: [table.dir, table.recipient] })],
+  (table) => [
+    index("feed_replies_thread").on(table.feedItemId, table.id),
+    uniqueIndex("feed_replies_receipt").on(
+      table.source,
+      table.account,
+      table.address,
+      table.remoteId,
+    ),
+  ],
 );

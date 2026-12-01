@@ -52,7 +52,8 @@ export function launch(
   mode: "scheduled" | "run" | "interactive" | "chat" = "scheduled",
   session?: string,
 ) {
-  const { BRIEF_TELEGRAM_TOKEN, BRIEF_TELEGRAM_OWNERS, ...environment } = process.env;
+  const { BRIEF_CHANNELS, BRIEF_TELEGRAM_TOKEN, BRIEF_TELEGRAM_OWNERS, ...environment } =
+    process.env;
   const { default: profile, ...subagents } = projectAgents(dir) ?? {};
   const args: string[] = [];
   if (profile?.model) args.push("--model", profile.model);

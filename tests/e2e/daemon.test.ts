@@ -36,20 +36,25 @@ test("the daemon resumes pending wake-ups after a restart", async () => {
     '#!/bin/sh\nif [ "$1" = "--model" ]; then echo "$2" > selected-model; shift 2; fi\nif [ "$1" = "--thinking" ]; then echo "$2" > selected-level; shift 2; fi\nif [ "$1" = "--config" ]; then cp "$2" overlay; shift 2; fi\nprintf "%s\\n" "$2" >> log\ncase "$2" in *"Activation note: hold") touch entered; while [ ! -e release ]; do sleep .1; done;; esac\n',
   );
   chmodSync(stub, 0o700);
+  const {
+    BRIEF_TELEGRAM_TOKEN,
+    BRIEF_TELEGRAM_REPLIES,
+    BRIEF_CHANNELS,
+    BRIEF_TELEGRAM_OWNERS,
+    ...inherited
+  } = process.env;
   const env = {
-    ...process.env,
+    ...inherited,
     BRIEF_HOME: home,
     BRIEF_HARNESS: stub,
     BRIEF_PROJECT_DIR: a,
     BRIEF_TEST_BUN: process.execPath,
     BRIEF_TEST_CLI: cli,
-    BRIEF_TELEGRAM_TOKEN: "test-only",
-    BRIEF_TELEGRAM_OWNERS: JSON.stringify({ [a]: ["test-owner", "second"], [b]: ["test-owner"] }),
   };
   const preload = join(root, "preload.ts");
   writeFileSync(
     preload,
-    `import {appendFileSync, writeFileSync} from "node:fs";
+    `import {appendFileSync, writeFileSync, existsSync, readFileSync} from "node:fs";
     import {Worker} from "bunqueue/client";
     const now = Date.now;
     let offset = 0;
@@ -62,10 +67,17 @@ test("the daemon resumes pending wake-ups after a restart", async () => {
       return close.apply(this, args);
     };
     const original=globalThis.fetch;
+    let confirmed = 0;
     globalThis.fetch=(url,options)=>{
       if (!String(url).startsWith("https://api.telegram.org/")) return original(url,options);
+      if (String(url).endsWith("/getUpdates")) {
+        const file = ${JSON.stringify(join(root, "updates"))};
+        confirmed = Math.max(confirmed, JSON.parse(options.body).offset ?? 0);
+        return Bun.sleep(30).then(() => Response.json({ok:true,result:
+          existsSync(file) ? JSON.parse(readFileSync(file,"utf8")).filter(u => u.update_id >= confirmed) : []}));
+      }
       appendFileSync(${JSON.stringify(join(root, "notifications"))}, options.body + "\\n");
-      return Promise.resolve(Response.json({ok:true}));
+      return Promise.resolve(Response.json({ok:true,result:{message_id:JSON.parse(options.body).text === "Deadline today" ? 10 : Date.now()}}));
     };`,
   );
   function command(...args: string[]) {
@@ -92,6 +104,16 @@ test("the daemon resumes pending wake-ups after a restart", async () => {
   }
   command("init", "alpha", "Observe timing.");
   command("init", "beta", "Observe independent runs.");
+  writeFileSync(
+    join(home, ".env"),
+    [
+      "BRIEF_TELEGRAM_TOKEN=42:test-only",
+      "BRIEF_TELEGRAM_REPLIES=1",
+      // The test starts the daemon with an explicit shutdown timeout.
+      "BRIEF_SHUTDOWN_TIMEOUT=invalid",
+    ].join("\n"),
+    { mode: 0o600 },
+  );
   // Beta uses the original single-file project layout.
   rmSync(join(b, "RUN.md"));
   writeFileSync(join(b, "AGENTS.md"), "Observe independent runs.");
@@ -287,15 +309,17 @@ test("the daemon resumes pending wake-ups after a restart", async () => {
       (await call("wakeups.list")).some((r: any) => r.id === scheduled.id && r.state === "done"),
     );
 
-    const subscriptions = new Brief({ home, project: a }).rpc.subscriptions;
-    expect(JSON.parse(command("subscriptions", "set", "normal", "test-owner"))).toMatchObject({
-      recipient: "test-owner",
-      minUrgency: "normal",
-    });
-    await subscriptions.set.mutate({ project: "alpha", recipient: "second", minUrgency: "off" });
-    expect(await subscriptions.list.query({ project: "beta" })).toEqual([
-      { recipient: "test-owner", minUrgency: "high" },
-    ]);
+    const channels = new Brief({ home, project: root }).rpc.channels;
+    command("channels", "set", "123456789", "telegram", "123456789");
+    command("channels", "set", "second", "telegram", "234567890");
+    expect(JSON.parse(command("channels"))).toHaveLength(2);
+    expect((await channels.publish.mutate({ name: "second" })).minUrgency).toBe("low");
+    expect(JSON.parse(command("unpublish", "second")).minUrgency).toBeNull();
+    expect(JSON.parse(command("channels", "remove", "second"))).toEqual({ changed: 1 });
+    command("channels", "set", "second", "telegram", "345678901");
+    expect(JSON.parse(command("publish", "123456789", "--min-urgency", "normal")).minUrgency).toBe(
+      "normal",
+    );
     expect(await feedItems.create.mutate({ text: "Routine note", urgency: "low" })).toMatchObject({
       urgency: "low",
     });
@@ -323,14 +347,47 @@ test("the daemon resumes pending wake-ups after a restart", async () => {
       text: "A slot opened for the next ten minutes",
       urgency: "critical",
     });
-    command("subscriptions", "set", "critical", "test-owner");
+    command("publish", "123456789", "--min-urgency", "critical");
     expect(JSON.parse(command("alert", "Deadline today", "Please review")).urgency).toBe("high");
     const post = await call("feedItems.create", { text: "Deadline today", urgency: "critical" });
     await until(() => notified().length === 3);
     expect(notified().sort((a, b) => a.text.localeCompare(b.text))).toEqual([
-      { chat_id: "test-owner", text: "A slot opened for the next ten minutes" },
-      { chat_id: "test-owner", text: "Deadline today" },
-      { chat_id: "test-owner", text: "Next week's plan changed" },
+      { chat_id: "123456789", text: "A slot opened for the next ten minutes" },
+      { chat_id: "123456789", text: "Deadline today" },
+      { chat_id: "123456789", text: "Next week's plan changed" },
+    ]);
+    writeFileSync(
+      join(root, "updates"),
+      JSON.stringify([
+        {
+          update_id: 1,
+          message: {
+            message_id: 11,
+            from: { id: 123456789, is_bot: false },
+            chat: { id: 123456789, type: "private" },
+            reply_to_message: { message_id: 10 },
+            text: "Confirmed from my phone",
+          },
+        },
+      ]),
+    );
+    await until(async () => (await call("replies.list")).length === 1);
+    const [reply] = JSON.parse(command("replies"));
+    expect(reply).toMatchObject({ feedItemId: post.id, text: "Confirmed from my phone" });
+    expect(JSON.parse(command("replies", "--after-id", String(reply.id)))).toEqual([]);
+    expect(await new Brief({ home, project: b }).rpc.replies.list.query()).toEqual([]);
+    const betaRpc = new Brief({ home, project: b }).rpc;
+    const contribution = await betaRpc.threads.reply.mutate({
+      feedItemId: post.id,
+      text: "Beta can help",
+    });
+    expect(JSON.parse(command("thread", String(post.id))).replies.map((r: any) => r.id)).toEqual([
+      reply.id,
+      contribution.id,
+    ]);
+    const answer = JSON.parse(command("reply", String(post.id), "Confirmed for both projects"));
+    expect(await betaRpc.replies.list.query({ after_id: contribution.id })).toMatchObject([
+      { id: answer.id, source: "project", author: "alpha" },
     ]);
     expect(await feedItems.latest.query({ projects: ["alpha"], limit: 1 })).toEqual([post]);
     expect(
@@ -345,6 +402,18 @@ test("the daemon resumes pending wake-ups after a restart", async () => {
     expect(await daemon.exited).toBe(130);
     daemon = start("500ms");
     await ready();
+    expect(JSON.parse(command("channels"))).toContainEqual({
+      name: "second",
+      sink: "telegram",
+      address: "345678901",
+      minUrgency: null,
+    });
+    expect(await channels.list.query()).toContainEqual(
+      expect.objectContaining({ name: "123456789", minUrgency: "critical" }),
+    );
+    expect(
+      (await call("threads.read", { feedItemId: post.id, after_id: contribution.id })).replies,
+    ).toMatchObject([{ id: answer.id }]);
     expect(await betaWakes.list.query()).toContainEqual(
       expect.objectContaining({ id: terminated.id, state: "uncertain" }),
     );

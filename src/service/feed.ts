@@ -4,7 +4,7 @@ import { and, asc, desc, gt, sql } from "drizzle-orm";
 import { createInsertSchema, createSelectSchema } from "drizzle-zod";
 import { z } from "zod";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
-import { projectSubscriptions } from "./subscriptions.ts";
+import { publishingChannels } from "./channels.ts";
 import { activity, notificationOutbox, urgencies } from "../db/schema.ts";
 
 const feedItem = createSelectSchema(activity, {
@@ -22,19 +22,23 @@ export const latestFeedItems = z.strictObject({
   after_id: z.int().nonnegative().optional(),
 });
 
-/** Record a post and its pending notifications together so retries only touch delivery records. */
-export function publishFeedItem(
-  ctx: { db: BunSQLiteDatabase; dir: string; name: string },
-  input: z.input<typeof createFeedItem>,
-) {
-  const urgency = input.urgency ?? "normal";
-  const chattiness = projectSettings(ctx.dir).feed?.chattiness ?? 0;
+export function checkPosting(dir: string, urgency: (typeof urgencies)[number]) {
+  const chattiness = projectSettings(dir).feed?.chattiness ?? 0;
   if (chattiness === 0)
     throw new Error(
       "Posting is disabled. Set [feed] chattiness in brief.toml to 1–10 to share updates.",
     );
   if (chattiness === 1 && urgency !== "critical")
     throw new Error("Chattiness 1 allows only feed items with critical urgency.");
+}
+
+/** Record a post and its pending notifications together so retries only touch delivery records. */
+export function publishFeedItem(
+  ctx: { db: BunSQLiteDatabase; dir: string; name: string },
+  input: z.input<typeof createFeedItem>,
+) {
+  const urgency = input.urgency ?? "normal";
+  checkPosting(ctx.dir, urgency);
   return ctx.db.transaction((tx) => {
     const item = tx
       .insert(activity)
@@ -46,15 +50,15 @@ export function publishFeedItem(
       })
       .returning()
       .get();
-    for (const { recipient, minUrgency } of projectSubscriptions(tx, ctx.dir)) {
-      if (minUrgency === "off" || urgencies.indexOf(urgency) < urgencies.indexOf(minUrgency))
-        continue;
+    for (const { name, address, sink } of publishingChannels(tx, urgency)) {
       tx.insert(notificationOutbox)
         .values({
           id: crypto.randomUUID(),
           dir: ctx.dir,
           feedItemId: item.id,
-          recipient,
+          recipient: name,
+          address,
+          sink,
           body: item.text,
           state: "queued",
           due: Date.now(),

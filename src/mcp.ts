@@ -1,3 +1,4 @@
+import { replyPage, threadPage, threadReply } from "./service/threads.ts";
 import { Brief } from "./index.ts";
 import { latestFeedItems, createFeedItem } from "./service/feed.ts";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -36,6 +37,27 @@ export async function mcp(project?: string) {
     "Read recent updates across the selected projects, newest first. Omit projects for all. With after_id, read the earliest unread page and continue from its highest ID.",
     latestFeedItems,
     rpc.feedItems.latest.query,
+  );
+
+  tool(
+    "threads.read",
+    "Read a feed post and the next page of its discussion, oldest first.",
+    threadPage,
+    rpc.threads.read.query,
+  );
+
+  tool(
+    "threads.reply",
+    "Reply as this project to a shared feed thread. Connected channels can receive your reply.",
+    threadReply,
+    rpc.threads.reply.mutate,
+  );
+
+  tool(
+    "replies.list",
+    "Read up to 100 replies on threads this project started or replied to, oldest first. Continue from the last reply ID.",
+    replyPage,
+    rpc.replies.list.query,
   );
 
   tool(

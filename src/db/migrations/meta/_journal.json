@@ -22,6 +22,34 @@
       "when": 1796020986921,
       "tag": "0002_feed_urgency",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1796094424272,
+      "tag": "0003_channel_replies",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1796094952876,
+      "tag": "0004_feed_threads",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1796097697837,
+      "tag": "0005_channel_registry",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1796098081584,
+      "tag": "0006_feed_publishing",
+      "breakpoints": true
     }
   ]
 }

@@ -1,7 +1,9 @@
 import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
 import { openDatabase } from "../db/open.ts";
 import { Brief } from "../index.ts";
-import { deliver } from "./notifications.ts";
+import { importLegacyChannels } from "./channels.ts";
+import { receiveReply } from "./threads.ts";
+import { adapters, deliver } from "./notifications.ts";
 import { router } from "./router.ts";
 import { legacyRequest } from "./legacy.ts";
 import { openActivationQueue } from "../scheduling/activation-queue.ts";
@@ -45,6 +47,8 @@ export async function detach() {
 }
 
 export async function serve() {
+  const envFile = join(home, ".env");
+  if (existsSync(envFile)) process.loadEnvFile(envFile);
   const shutdownTimeout = duration(process.env.BRIEF_SHUTDOWN_TIMEOUT ?? "30s");
   if (shutdownTimeout < 1 || shutdownTimeout > 2 ** 31 - 1)
     throw new Error("BRIEF_SHUTDOWN_TIMEOUT must be between 1ms and 2147483647ms.");
@@ -60,6 +64,7 @@ export async function serve() {
   if (existsSync(socket)) unlinkSync(socket);
 
   const orm = openDatabase(join(home, "scheduler.sqlite"));
+  importLegacyChannels(orm);
   const db = orm.$client;
   const scheduler = createScheduler(db);
   db.run("UPDATE deliveries SET state='uncertain' WHERE state='sending'");
@@ -107,10 +112,30 @@ export async function serve() {
   const activations = openActivationQueue(join(home, "queue.sqlite"), scheduler);
 
   let stopping = false;
+  const polling = new AbortController();
+  const connections = adapters();
+  const receivers = [...connections].map(async ([name, adapter]) => {
+    while (!stopping && adapter.poll) {
+      try {
+        await adapter.poll(
+          (message) => receiveReply(orm, message),
+          AbortSignal.any([polling.signal, AbortSignal.timeout(15000)]),
+        );
+      } catch {
+        if (!stopping) {
+          console.error(
+            `Could not receive updates from ${name}. Check the connection configuration.`,
+          );
+          await Bun.sleep(1000);
+        }
+      }
+    }
+  });
 
   function stop(signal?: NodeJS.Signals) {
     if (stopping) return;
     stopping = true;
+    polling.abort();
     // Either signal now uses its default action, even if the CLI started the drain.
     process.off("SIGINT", stop);
     process.off("SIGTERM", stop);
@@ -177,7 +202,7 @@ export async function serve() {
 
       await activations.dispatch();
       if (!delivery)
-        delivery = deliver(db)
+        delivery = deliver(db, connections)
           .catch(console.error)
           .finally(() => {
             delivery = undefined;
@@ -191,7 +216,7 @@ export async function serve() {
   // Active harnesses can still call project tools while the worker drains.
   await activations.close();
   await server.stop();
-  await delivery;
+  await Promise.all([delivery, ...receivers]);
   db.close();
   closeSync(lock);
   process.exit(0);

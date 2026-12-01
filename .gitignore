@@ -3,3 +3,4 @@ node_modules/
 /projects/
 /docs/.vitepress/cache/
 /docs/.vitepress/dist/
+.env

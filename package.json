@@ -17,7 +17,8 @@
     "brief": "./src/brief.ts"
   },
   "files": [
-    "src"
+    "src",
+    ".env.example"
   ],
   "private": true,
   "type": "module",

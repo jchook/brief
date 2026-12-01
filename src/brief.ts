@@ -134,11 +134,11 @@ Get started
       return console.log("No updates yet" + (names.length ? " from the selected projects." : "."));
     const clean = (value: string) =>
       value.replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/g, "");
-    const blocks = posts.map(({ project, created_at, text, urgency }) => {
+    const blocks = posts.map(({ id, project, created_at, text, urgency }) => {
       const date = new Date(created_at).toLocaleString();
       const name = clean(project).replaceAll("\n", " ");
       const header = color ? `\x1b[1m${name}\x1b[0m  \x1b[2m${date}\x1b[0m` : name + "  " + date;
-      return header + "  " + urgency + "\n  " + clean(text).replaceAll("\n", "\n  ");
+      return header + "  #" + id + "  " + urgency + "\n  " + clean(text).replaceAll("\n", "\n  ");
     });
     console.log(blocks.join("\n\n"));
   })
@@ -313,7 +313,7 @@ Get started
 
   .command(
     "alert <subject:string> [body:string]",
-    "Publish a high-urgency feed item and notify subscribed owners.",
+    "Post a high-urgency alert to the shared feed and its matching channels.",
   )
   .option(messageFlag, messageHelp)
   .option(fileFlag, fileHelp)
@@ -327,25 +327,68 @@ Get started
     ),
   )
 
+  .command("thread <id:integer>", "Read a feed post and its discussion.")
+  .option("--after-id <id:integer>", "Continue after this reply ID.")
+  .action(async ({ afterId }, id) =>
+    show(await brief.rpc.threads.read.query({ feedItemId: id, after_id: afterId })),
+  )
+
+  .command("reply <id:integer> [text:string]", "Reply as this project to a shared feed thread.")
+  .option(messageFlag, messageHelp)
+  .option(fileFlag, fileHelp)
+  .action(async (options, id, text) =>
+    show(
+      await brief.rpc.threads.reply.mutate({
+        feedItemId: id,
+        text: await readMessage(text, options),
+      }),
+    ),
+  )
+
+  .command("replies", "Read activity on threads this project started or replied to.")
+  .option("--after-id <id:integer>", "Read the next page after this reply ID.")
+  .action(async ({ afterId }) => show(await brief.rpc.replies.list.query({ after_id: afterId })))
+
   .command(
-    "subscriptions",
+    "channels",
     new Command()
-      .description("Manage Telegram notification thresholds for this project.")
-      .action(async () => show(await brief.rpc.subscriptions.list.query()))
+      .description("Manage destinations shared by projects in this Brief home.")
+      .action(async () => show(await brief.rpc.channels.list.query()))
 
       .command(
-        "set <level:string> [recipient:string]",
-        "Notify at low, normal, high or critical urgency, or turn notifications off.",
+        "set <name:string> <sink:string> <address:string>",
+        "Create a channel or update its destination.",
       )
-      .action(async (_, level, recipient) =>
+      .action(async (_, name, sink, address) =>
         show(
-          await brief.rpc.subscriptions.set.mutate({
-            minUrgency: z.enum([...urgencies, "off"]).parse(level),
-            recipient,
+          await brief.rpc.channels.set.mutate({
+            name,
+            sink: z.enum(["telegram", "webhook"]).parse(sink),
+            address,
           }),
         ),
-      ),
+      )
+
+      .command("remove <name:string>", "Delete a channel and its feed publishing configuration.")
+      .action(async (_, name) => show(await brief.rpc.channels.remove.mutate({ name }))),
   )
+
+  .command("publish <channel:string>", "Publish new posts from the shared feed to a channel.")
+  .option(
+    "--min-urgency <level:string>",
+    "Minimum urgency: low (default), normal, high or critical.",
+  )
+  .action(async ({ minUrgency }, name) =>
+    show(
+      await brief.rpc.channels.publish.mutate({
+        name,
+        minUrgency: z.enum(urgencies).optional().parse(minUrgency),
+      }),
+    ),
+  )
+
+  .command("unpublish <channel:string>", "Stop publishing new feed activity to a channel.")
+  .action(async (_, name) => show(await brief.rpc.channels.unpublish.mutate({ name })))
 
   .command("completions", new CompletionsCommand());
 
