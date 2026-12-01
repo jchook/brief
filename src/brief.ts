@@ -4,7 +4,7 @@ import { urgencies } from "./db/schema.ts";
 import { Brief } from "./index.ts";
 import { Command } from "@cliffy/command";
 import { CompletionsCommand } from "@cliffy/command/completions";
-import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 
 import { catalog, listProjects, projects, register, statusText } from "./projects.ts";
@@ -40,13 +40,17 @@ async function scaffold(dir: string, instructions: string, handoff: string, stat
   await writeFile(join(dir, "HANDOFF.md"), handoff);
   await writeFile(join(dir, "STATUS.md"), status);
   await writeFile(join(dir, "RUN.md"), instructions);
-  await writeFile(join(dir, "AGENTS.md"), introduction(dir));
   await writeFile(join(dir, "brief.toml"), weekly());
 
   // Configure the project’s MCP server for omp.
   await mkdir(join(dir, ".omp"));
   const mcp = { mcpServers: { brief: { command: "brief", args: ["mcp"] } } };
   await writeFile(join(dir, ".omp", "mcp.json"), JSON.stringify(mcp, null, 2) + "\n");
+
+  // The catalog discovers a project as soon as AGENTS.md exists.
+  const introductionFile = join(dir, "AGENTS.md.tmp");
+  await writeFile(introductionFile, introduction(dir));
+  await rename(introductionFile, join(dir, "AGENTS.md"));
   console.log(dir);
 }
 

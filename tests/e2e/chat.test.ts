@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-test("chat opens the last updated session for its project and waits for input", () => {
+test("brief chat resumes the most recently updated session for that project", () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "brief-chat-")));
   const sessions = join(root, "sessions");
   const harness = join(root, "harness");

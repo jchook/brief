@@ -6,7 +6,7 @@ import { openDatabase } from "../../src/db/open.ts";
 import { publishFeedItem } from "../../src/service/feed.ts";
 import { deliver } from "../../src/service/notifications.ts";
 
-test("fan-out is atomic and retrying Telegram sends only the queued delivery", async () => {
+test("feed posts and alerts are saved together, and each alert retries independently", async () => {
   const db = openDatabase(":memory:");
   const sqlite = db.$client;
   const dir = mkdtempSync(join(tmpdir(), "brief-feed-"));

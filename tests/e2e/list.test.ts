@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
-import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import pkg from "../../package.json";
 
-test("ls selects plain, styled, or JSON output from the CLI flags", () => {
+test("brief ls supports plain text, color, and JSON", () => {
   const checkout = join(import.meta.dir, "../..");
   const root = mkdtempSync(join(tmpdir(), "brief-ls-"));
   const home = join(root, "home");
@@ -45,5 +45,38 @@ test("ls selects plain, styled, or JSON output from the CLI flags", () => {
     expect(brief("before-run")).toBe(brief("base-prompt"));
   } finally {
     rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("brief ls skips projects that failed to initialize", () => {
+  const home = mkdtempSync(join(tmpdir(), "brief-init-"));
+  const cli = join(import.meta.dir, "../../src/brief.ts");
+  const env = { ...process.env, BRIEF_HOME: home };
+  const name = "interrupted-" + crypto.randomUUID();
+  try {
+    const preload = join(home, "interrupt.ts");
+    writeFileSync(
+      preload,
+      `import { mock } from "bun:test";
+      import * as fs from "node:fs/promises";
+      const original = fs.writeFile;
+      mock.module("node:fs/promises", () => ({ ...fs, writeFile(path, ...args) {
+        if (path.endsWith("/brief.toml")) throw new Error("Interrupted configuration write");
+        return original(path, ...args);
+      } }));`,
+    );
+    const init = Bun.spawnSync(
+      [process.execPath, "--preload", preload, cli, "init", name, "Test"],
+      { env },
+    );
+    expect(init.exitCode).not.toBe(0);
+    expect(init.stderr.toString()).toContain("Interrupted configuration write");
+    const list = Bun.spawnSync([process.execPath, cli, "ls", "--json"], { env });
+    expect(list.exitCode).toBe(0);
+    expect(JSON.parse(list.stdout.toString()).map((p: { name: string }) => p.name)).not.toContain(
+      name,
+    );
+  } finally {
+    rmSync(home, { recursive: true, force: true });
   }
 });

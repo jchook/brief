@@ -98,10 +98,17 @@ export async function serve() {
       }
   }
 
-  await discover();
+  // A failed catalog scan leaves the last applied schedules available for dispatch.
+  const refreshCatalog = () => discover().catch((error) => console.error(errorText(error)));
+  await refreshCatalog();
   const activations = openActivationQueue(join(home, "queue.sqlite"), scheduler);
 
   let stopping = false;
+
+  function stop() {
+    stopping = true;
+    activations.worker.pause();
+  }
 
   function context(project: string) {
     return {
@@ -109,9 +116,7 @@ export async function serve() {
       project,
       scheduler,
       apply,
-      stop: () => {
-        stopping = true;
-      },
+      stop,
     };
   }
 
@@ -140,12 +145,8 @@ export async function serve() {
     },
   });
 
-  process.on("SIGTERM", () => {
-    stopping = true;
-  });
-  process.on("SIGINT", () => {
-    stopping = true;
-  });
+  process.on("SIGTERM", stop);
+  process.on("SIGINT", stop);
 
   console.log(`Brief listening on ${socket}`);
 
@@ -155,7 +156,7 @@ export async function serve() {
   while (!stopping) {
     try {
       if (Date.now() - discovery > 30000) {
-        await discover();
+        await refreshCatalog();
         discovery = Date.now();
       }
 
@@ -172,9 +173,9 @@ export async function serve() {
     await Bun.sleep(250);
   }
 
-  // Wait for active work before closing the database.
-  await server.stop();
+  // Active harnesses can still call project tools while the worker drains.
   await activations.close();
+  await server.stop();
   await delivery;
   db.close();
   closeSync(lock);

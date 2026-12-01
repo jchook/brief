@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-test("project messages work inline, from files, and through an editor", () => {
+test("the CLI reads messages from arguments, files, and the editor", () => {
   const root = mkdtempSync(join(tmpdir(), "brief-message-test-"));
   const env = { ...process.env, BRIEF_HOME: root, VISUAL: 'sh "test editor.sh"', EDITOR: "false" };
   const name = "message-test-" + crypto.randomUUID();

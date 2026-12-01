@@ -19,7 +19,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import pkg from "../../package.json";
 
-test("project wake-ups survive restart, expire individually, and reload through MCP", async () => {
+test("the daemon resumes pending wake-ups after a restart", async () => {
   const checkout = join(import.meta.dir, "../..");
   const root = realpathSync(mkdtempSync(join(tmpdir(), "brief-test-")));
   // Copy the package so checkout-local projects cannot participate in discovery.
@@ -41,13 +41,26 @@ test("project wake-ups survive restart, expire individually, and reload through 
     BRIEF_HOME: home,
     BRIEF_HARNESS: stub,
     BRIEF_PROJECT_DIR: a,
+    BRIEF_TEST_BUN: process.execPath,
+    BRIEF_TEST_CLI: cli,
     BRIEF_TELEGRAM_TOKEN: "test-only",
     BRIEF_TELEGRAM_OWNERS: JSON.stringify({ [a]: ["test-owner", "second"], [b]: ["test-owner"] }),
   };
   const preload = join(root, "preload.ts");
   writeFileSync(
     preload,
-    `import {appendFileSync} from "node:fs";
+    `import {appendFileSync, writeFileSync} from "node:fs";
+    import {Worker} from "bunqueue/client";
+    const now = Date.now;
+    let offset = 0;
+    Date.now = () => now() + offset;
+    process.on("SIGUSR2", () => { offset += 31000; });
+    // Release the fixture harness exactly when the daemon begins draining its worker.
+    const close = Worker.prototype.close;
+    Worker.prototype.close = function (...args) {
+      writeFileSync(${JSON.stringify(join(a, "draining"))}, "");
+      return close.apply(this, args);
+    };
     const original=globalThis.fetch;
     globalThis.fetch=(url,options)=>{
       if (!String(url).startsWith("https://api.telegram.org/")) return original(url,options);
@@ -227,8 +240,11 @@ test("project wake-ups survive restart, expire individually, and reload through 
     );
     daemon.kill("SIGKILL");
     await daemon.exited;
+    const registry = join(home, "projects.list");
+    writeFileSync(registry, "relative/path\n");
     daemon = start();
     await ready();
+    writeFileSync(registry, "");
     expect(JSON.parse(command("feed", "--json"))).toHaveLength(3);
     expect(() => command("run", "alpha", "still locked")).toThrow("already has a running");
     await until(async () => (await call("wakeups.missed")).length === 1);
@@ -248,6 +264,22 @@ test("project wake-ups survive restart, expire individually, and reload through 
     expect(await call("wakeups.missed")).toEqual([]);
     const pending = await call("wakeups.schedule", { after: "1h", note: "cancel" });
     expect(JSON.parse(command("wake", "cancel", pending.id)).changed).toBe(1);
+
+    // Make both the refresh and the recorded wake due while the registry is invalid.
+    const scheduled = await call("wakeups.schedule", {
+      after: "30s",
+      note: "during catalog failure",
+    });
+    writeFileSync(registry, "relative/path\n");
+    daemon.kill("SIGUSR2");
+    await until(() =>
+      readFileSync(join(a, "log"), "utf8").includes("Activation note: during catalog failure"),
+    );
+    writeFileSync(registry, "");
+    await until(async () =>
+      (await call("wakeups.list")).some((r: any) => r.id === scheduled.id && r.state === "done"),
+    );
+
     const subscriptions = new Brief({ home, project: a }).rpc.subscriptions;
     expect(JSON.parse(command("subscriptions", "set", "normal", "test-owner"))).toMatchObject({
       recipient: "test-owner",
@@ -297,10 +329,32 @@ test("project wake-ups survive restart, expire individually, and reload through 
     expect(
       JSON.parse(command("alert", "--critical", "Window open", "Confirm in five minutes")).urgency,
     ).toBe("critical");
+    writeFileSync(
+      stub,
+      `#!/bin/sh
+touch finishing
+while [ ! -e draining ]; do sleep .05; done
+exec "$BRIEF_TEST_BUN" "$BRIEF_TEST_CLI" wake --after 0s --note "Next session"
+`,
+    );
+    const finishing = await alphaWakes.schedule.mutate({ after: "0s", note: "Finish up" });
+    await until(() => existsSync(join(a, "finishing")));
     command("serve", "stop");
     expect(await daemon.exited).toBe(0);
+    const stopped = new Database(join(home, "scheduler.sqlite"), { readonly: true });
+    try {
+      expect(stopped.query("SELECT state FROM wakes WHERE id=?").get(finishing.id)).toEqual({
+        state: "done",
+      });
+      expect(stopped.query("SELECT state FROM wakes WHERE note='Next session'").all()).toEqual([
+        { state: "pending" },
+      ]);
+    } finally {
+      stopped.close();
+    }
   } finally {
     writeFileSync(join(a, "release"), "");
+    writeFileSync(join(a, "draining"), "");
     await client.close();
     if (daemon.exitCode === null) daemon.kill("SIGKILL");
     await daemon.exited;

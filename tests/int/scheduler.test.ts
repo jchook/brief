@@ -40,7 +40,7 @@ afterEach(() => {
   rmSync(project, { recursive: true, force: true });
 });
 
-test("two wakes due together run separately, in request order, up to the latest start", async () => {
+test("wake-ups due at the same time run in request order", async () => {
   const first = scheduler.scheduleWake(project, {
     after: "1s",
     tolerance: "0s",
@@ -48,6 +48,8 @@ test("two wakes due together run separately, in request order, up to the latest 
   });
   const second = scheduler.scheduleWake(project, { after: "1s", note: "Write report" });
   expect(scheduler.due()).toEqual([]);
+  await scheduler.execute(first.id);
+  expect(prompts).toHaveLength(0);
   now += 1000;
   expect(scheduler.due().map((w) => w.id)).toEqual([first.id]);
   await scheduler.execute(first.id);
@@ -61,7 +63,54 @@ test("two wakes due together run separately, in request order, up to the latest 
   expect(db.query("SELECT state FROM wakes").all()).toEqual([{ state: "done" }, { state: "done" }]);
 });
 
-test("work expiring after dispatch is recorded without launching a harness", async () => {
+test("an earlier wake-up runs first even if the later one is already queued", async () => {
+  scheduler.scheduleWake(project, { after: "0s", note: "Write report" });
+  const [dispatched] = scheduler.due();
+  const earlier = scheduler.scheduleWake(project, {
+    at: new Date(now - 1000).toISOString(),
+    note: "Collect records",
+  });
+
+  await scheduler.execute(dispatched.id);
+  expect(prompts).toHaveLength(0);
+  expect(scheduler.due().map((w) => w.id)).toEqual([earlier.id]);
+  await scheduler.execute(earlier.id);
+  expect(scheduler.due().map((w) => w.id)).toEqual([dispatched.id]);
+  await scheduler.execute(dispatched.id);
+  expect(prompts.map((p) => p.split("Activation note: ").at(-1))).toEqual([
+    "Collect records",
+    "Write report",
+  ]);
+});
+
+test("duplicate delivery cannot retry a failed launch early", async () => {
+  let launches = 0;
+  scheduler = createScheduler(db, {
+    clock: () => now,
+    lockHome: project,
+    startHarness() {
+      if (++launches === 1) throw new Error("Harness unavailable");
+      return { exited: Promise.resolve(0) };
+    },
+  });
+  scheduler.scheduleWake(project, { after: "0s", note: "Review records" });
+  const [job] = scheduler.due();
+  await scheduler.execute(job.id);
+  now += 999;
+  expect(scheduler.due()).toEqual([]);
+  await scheduler.execute(job.id);
+  expect(launches).toBe(1);
+  now += 1;
+  expect(scheduler.due().map((w) => w.id)).toEqual([job.id]);
+  await scheduler.execute(job.id);
+  expect(launches).toBe(2);
+  expect(db.query("SELECT state, attempts FROM wakes").get()).toEqual({
+    state: "done",
+    attempts: 1,
+  });
+});
+
+test("the worker marks a queued wake-up as missed if its deadline has passed", async () => {
   scheduler.scheduleWake(project, { after: "0s", tolerance: "5ms", note: "Deadline" });
   const [job] = scheduler.due();
   now += 6;
@@ -73,7 +122,30 @@ test("work expiring after dispatch is recorded without launching a harness", asy
   });
 });
 
-test("reopening SQLite after two missed occurrences preserves the next valid review", async () => {
+test("the worker skips the launch if the deadline passes during preparation", async () => {
+  scheduler = createScheduler(db, {
+    // The candidate is due on the first clock read and late on the next.
+    clock: () => now++,
+    lockHome: project,
+    startHarness(_dir, prompt) {
+      prompts.push(prompt);
+      return { exited: Promise.resolve(0) };
+    },
+  });
+  const { id } = scheduler.scheduleWake(project, {
+    at: new Date(now).toISOString(),
+    tolerance: "0s",
+    note: "Deadline during preparation",
+  });
+  await scheduler.execute(id);
+  expect(prompts).toHaveLength(0);
+  expect(db.query("SELECT state, attempts FROM wakes WHERE id=?").get(id)).toEqual({
+    state: "missed",
+    attempts: 0,
+  });
+});
+
+test("after a restart, the scheduler reports missed reviews and runs the current one", async () => {
   const rule = {
     name: "review",
     note: "Weekly review",
@@ -99,7 +171,7 @@ test("reopening SQLite after two missed occurrences preserves the next valid rev
   ]);
 });
 
-test("a durable queue submission reaches the embedded worker and completes its wake", async () => {
+test("the queue worker runs the scheduled session", async () => {
   const activations = openActivationQueue(join(project, "queue.sqlite"), scheduler);
   try {
     const { id } = scheduler.scheduleWake(project, { after: "0s", note: "Check the queue" });
