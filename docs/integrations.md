@@ -12,6 +12,25 @@ Start the daemon with `brief serve -d`. The assistant connects to it through a l
   | Command | `brief` |
   | Arguments | `["mcp", "--project", "/absolute/project/path"]` |
 
+## Use Brief from TypeScript
+
+Run `bun link` in the Brief checkout, then `bun link brief` in the Bun project that will import it. Start the daemon with `brief serve -d`.
+
+Pass the registered project directory to `Brief`. If the daemon uses a custom `BRIEF_HOME`, pass that directory as the `home` option. The typed client is available at `brief.rpc`.
+
+```ts
+import { Brief } from "brief";
+
+const { rpc } = new Brief({ project: "/path/to/trainer" });
+const wake = await rpc.wakeups.schedule.mutate({
+  after: "2h",
+  note: "Use today's workout log to adjust next week's plan.",
+});
+console.log(wake.latestStart);
+```
+
+The call returns when the daemon records the wake-up. To check its state later, look up `wake.id` in the results of `rpc.wakeups.list.query()`.
+
 ## Configure Telegram alerts
 
 1. In the project directory, run `pwd -P` to get its absolute path with symlinks resolved.
