@@ -38,7 +38,7 @@ copy the example once and edit the copy. Existing environment variables take
 precedence. Restart the daemon after changing the file.
 
 ```sh
-brief_data="${BRIEF_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/brief}"
+brief_data="$(brief config get home)"
 mkdir -p "$brief_data"
 (umask 077 && cp -n .env.example "$brief_data/.env")
 ```

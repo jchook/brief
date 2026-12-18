@@ -1,3 +1,4 @@
+import { harness } from "./config.ts";
 import { dlopen } from "bun:ffi";
 import {
   closeSync,
@@ -35,7 +36,7 @@ export function tryLock(key: string, lockHome = home) {
 export const projectLock = (dir: string, lockHome = home) => tryLock(realpathSync(dir), lockHome);
 
 export function harnessExecutable() {
-  const name = process.env.BRIEF_HARNESS || "omp";
+  const name = harness();
   const path = Bun.which(name);
   if (!path)
     throw new Error(

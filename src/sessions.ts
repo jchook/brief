@@ -1,3 +1,4 @@
+import { harness } from "./config.ts";
 import { existsSync, realpathSync } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
@@ -6,7 +7,7 @@ import { basename, join, relative, resolve, sep } from "node:path";
 function sessionDirectories(dir: string) {
   const env = process.env;
   if (env.PI_CODING_AGENT_SESSION_DIR) return [resolve(dir, env.PI_CODING_AGENT_SESSION_DIR)];
-  const pi = basename(env.BRIEF_HARNESS || "omp") === "pi";
+  const pi = basename(harness()) === "pi";
   const profile = (env.OMP_PROFILE ?? env.PI_PROFILE)?.trim();
   const suffix = !pi && profile && profile !== "default" ? join("profiles", profile) : "";
   const base = join(homedir(), env.PI_CONFIG_DIR || (pi ? ".pi" : ".omp"), suffix, "agent");

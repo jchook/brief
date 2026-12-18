@@ -14,6 +14,8 @@ import { manual, harnessExecutable, beforeRun } from "./launch.ts";
 
 import { weekly } from "./scheduling/schedule.ts";
 
+import { configKey, configPath, harness, home, initConfig, setConfig } from "./config.ts";
+
 const brief = new Brief();
 const show = (value: unknown) => console.log(JSON.stringify(value, null, 2));
 
@@ -242,6 +244,28 @@ Get started
       interactive ? "interactive" : "run",
     );
   })
+
+  .command(
+    "config",
+    new Command()
+      .description("Manage user defaults for home and harness. Environment variables take precedence.")
+      .action(() => show({ home, harness: harness() }))
+
+      .command("init", "Write a default configuration without replacing an existing file.")
+      .action(() => {
+        initConfig();
+        console.log(configPath);
+      })
+
+      .command("get <key:string>", "Print the effective home or harness.")
+      .action((_, key) => console.log(configKey(key) === "home" ? home : harness()))
+
+      .command("set <key:string> <value:string>", "Save a home directory or harness executable.")
+      .action((_, key, value) => setConfig(key, value))
+
+      .command("unset <key:string>", "Restore the default home or harness.")
+      .action((_, key) => setConfig(key)),
+  )
 
   .command(
     "serve",

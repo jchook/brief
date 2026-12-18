@@ -77,13 +77,26 @@ prepare an interview without a starting idea.
 
 ## Choose a storage location
 
-Brief uses the first applicable setting below. Set the same environment variables for the CLI and the scheduler so both use the same projects and database.
+Save a default Brief home for future commands and scheduler starts.
+
+```sh
+brief config init                     # Optional. Print the new file’s path
+brief config set home "$HOME/Brief"
+brief config get home                 # Print the directory Brief will use
+```
+
+`brief config set` creates the file if needed and saves relative home paths as absolute paths. `brief config init` refuses to overwrite it. The file lives at `~/.config/brief/config.json`, or under `$XDG_CONFIG_HOME/brief/` when that variable is an absolute path.
+
+Run `brief config` to see all effective settings. Use `brief config unset home` to restore automatic selection (`"home": null` in the file). Brief uses the first applicable setting below.
 
 | Setting | Where Brief creates projects |
 | --- | --- |
 | `BRIEF_HOME` | `$BRIEF_HOME/projects` |
+| Saved `home` | `<home>/projects` |
 | `XDG_DATA_HOME` (absolute path) | `$XDG_DATA_HOME/brief/projects` |
 | Default | `~/.local/share/brief/projects` |
+
+Switching homes leaves existing projects and databases in place. If the scheduler is running, use `brief serve stop` before switching and `brief serve -d` afterward to start it in the new home.
 
 ## Choose a project model
 
@@ -109,4 +122,4 @@ The agent definition still supplies its instructions and tools.
 
 ## Use vanilla Pi
 
-Brief uses Oh My Pi by default. If you have vanilla Pi installed, run `export BRIEF_HARNESS=pi` in your shell before creating a project, running a session, or starting the scheduler.
+Brief uses Oh My Pi by default. If you have vanilla Pi installed, save it as your default with `brief config set harness pi`. The `BRIEF_HARNESS` environment variable overrides this setting.
