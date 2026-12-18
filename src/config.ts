@@ -17,17 +17,19 @@ const defaultHome = join(
 const value = z
   .string()
   .refine((s) => s.trim() !== "" && !s.includes("\0"), "Expected a nonempty value");
-function expand(path: string) {
+export function expand(path: string) {
   return path === "~" || path.startsWith("~/") ? join(homedir(), path.slice(1)) : path;
 }
 
+const directory = value
+  .transform(expand)
+  .refine(isAbsolute, "Expected an absolute directory")
+  .transform((path) => resolve(path));
+
 const schema = z.strictObject({
   // A null home keeps the default responsive to XDG_DATA_HOME.
-  home: value
-    .transform(expand)
-    .refine(isAbsolute, "Expected an absolute home path")
-    .nullable()
-    .default(null),
+  home: directory.nullable().default(null),
+  roots: z.array(directory).default([]),
   harness: value.default("omp"),
 });
 
@@ -44,9 +46,14 @@ const saved = readConfig();
 export const home = resolve(process.env.BRIEF_HOME || saved.home || defaultHome);
 export const harness = () => process.env.BRIEF_HARNESS || saved.harness;
 
+// The daemon calls catalog repeatedly, so pick up edits without switching its home.
+export function roots() {
+  return readConfig().roots;
+}
+
 export function configKey(key: string) {
-  if (key === "home" || key === "harness") return key;
-  throw new Error(`Unknown setting "${key}". Choose home or harness.`);
+  if (key === "home" || key === "harness" || key === "roots") return key;
+  throw new Error(`Unknown setting "${key}". Choose home, harness or roots.`);
 }
 
 export function initConfig() {
@@ -59,11 +66,24 @@ export function initConfig() {
 
 export function setConfig(name: string, input?: string) {
   const key = configKey(name);
+  if (key === "roots" && input !== undefined) throw new Error("Use brief config add roots <path>.");
   const setting = input === undefined ? undefined : value.parse(input);
-  const next = schema.parse({
-    ...saved,
-    [key]: key === "home" && setting ? resolve(expand(setting)) : setting,
-  });
+  save({ ...saved, [key]: key === "home" && setting ? resolve(expand(setting)) : setting });
+}
+
+export function addRoot(path: string) {
+  if (!saved.roots.includes(path)) save({ ...saved, roots: [...saved.roots, path] });
+}
+
+export function removeRoot(path: string) {
+  const dir = resolve(expand(value.parse(path)));
+  const root = saved.roots.includes(dir) ? dir : join(dir, "projects");
+  if (!saved.roots.includes(root)) throw new Error(`Unknown root: ${dir}`);
+  save({ ...saved, roots: saved.roots.filter((entry) => entry !== root) });
+}
+
+function save(settings: z.input<typeof schema>) {
+  const next = schema.parse(settings);
   mkdirSync(dirname(configPath), { recursive: true, mode: 0o700 });
   const temp = configPath + "." + crypto.randomUUID();
   writeFileSync(temp, JSON.stringify(next, null, 2) + "\n", { mode: 0o600, flag: "wx" });

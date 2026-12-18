@@ -5,7 +5,13 @@ import { join } from "node:path";
 
 test("the CLI reads messages from arguments, files, and the editor", () => {
   const root = mkdtempSync(join(tmpdir(), "brief-message-test-"));
-  const env = { ...process.env, BRIEF_HOME: root, VISUAL: 'sh "test editor.sh"', EDITOR: "false" };
+  const env = {
+    ...process.env,
+    XDG_CONFIG_HOME: join(root, "config"),
+    BRIEF_HOME: root,
+    VISUAL: 'sh "test editor.sh"',
+    EDITOR: "false",
+  };
   const name = "message-test-" + crypto.randomUUID();
   const project = join(root, "projects", name);
   const cli = join(import.meta.dir, "../../src/brief.ts");

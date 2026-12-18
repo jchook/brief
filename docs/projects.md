@@ -15,13 +15,27 @@ In a terminal, `brief ls` groups the status, next action, and path under each pr
 
 ## Use an existing directory
 
-If the directory already contains an `AGENTS.md`, register it in place.
+Use `brief add` to make projects available in the active home without moving their files.
 
 ```sh
+brief add ~/Work/Brief       # Look in ~/Work/Brief/projects/
+brief add ~/Personal/projects
 brief add /path/to/trainer
 ```
 
-Use the directory name to start a session, for example `brief run trainer`. If two registered directories share a name, Brief uses the first one in the registry.
+Brief looks for immediate child directories containing `AGENTS.md`, first under `<path>/projects/` and then directly under `<path>/`. It saves the first matching root in your user config. Roots stay available when you switch homes. Both `brief ls` and the scheduler pick up future projects there. Adding another home leaves its registry and database separate.
+
+If neither location contains projects, Brief registers the directory itself in the active home’s `projects.list` when it has an `AGENTS.md`. Use its name to start a session, for example `brief run trainer`.
+
+Use `brief config add roots` to register a root explicitly, even if it is empty. Both commands share the same list. Removing a root leaves the project files intact.
+
+```sh
+brief config add roots ~/Work/Brief
+brief config get roots
+brief config remove roots ~/Work/Brief
+```
+
+When names overlap, individual registrations win, followed by the active home’s projects, added roots in registration order, and the checkout’s projects.
 
 A visiting project can get the directory from the MCP tool `projects.list`
 and read its introduction, status, or reports while continuing its own work.

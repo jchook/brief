@@ -9,6 +9,7 @@ test("brief chat resumes the most recently updated session for that project", ()
   const harness = join(root, "harness");
   const env = {
     ...process.env,
+    XDG_CONFIG_HOME: join(root, "config"),
     BRIEF_HOME: root,
     BRIEF_HARNESS: harness,
     PI_CODING_AGENT_SESSION_DIR: sessions,

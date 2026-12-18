@@ -1,5 +1,13 @@
 import { expect, test } from "bun:test";
-import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import pkg from "../../package.json";
@@ -10,7 +18,7 @@ test("brief ls supports plain text, color, and JSON", () => {
   const home = join(root, "home");
   function brief(...args: string[]) {
     const result = Bun.spawnSync([process.execPath, join(root, pkg.bin.brief), ...args], {
-      env: { ...process.env, BRIEF_HOME: home },
+      env: { ...process.env, XDG_CONFIG_HOME: join(root, "config"), BRIEF_HOME: home },
     });
     if (result.exitCode) throw new Error(result.stderr.toString());
     return result.stdout.toString();
@@ -51,7 +59,7 @@ test("brief ls supports plain text, color, and JSON", () => {
 test("brief ls skips projects that failed to initialize", () => {
   const home = mkdtempSync(join(tmpdir(), "brief-init-"));
   const cli = join(import.meta.dir, "../../src/brief.ts");
-  const env = { ...process.env, BRIEF_HOME: home };
+  const env = { ...process.env, XDG_CONFIG_HOME: join(home, "config"), BRIEF_HOME: home };
   const name = "interrupted-" + crypto.randomUUID();
   try {
     const preload = join(home, "interrupt.ts");
@@ -78,5 +86,64 @@ test("brief ls skips projects that failed to initialize", () => {
     );
   } finally {
     rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("brief add and config add roots share discovery across homes", () => {
+  const root = mkdtempSync(join(tmpdir(), "brief-roots-"));
+  const cli = join(import.meta.dir, "../../src/brief.ts");
+  const env = {
+    ...process.env,
+    XDG_CONFIG_HOME: join(root, "config"),
+    BRIEF_HOME: join(root, "home"),
+  };
+  function brief(...args: string[]) {
+    const result = Bun.spawnSync([process.execPath, cli, ...args], { cwd: root, env });
+    if (result.exitCode) throw new Error(result.stderr.toString());
+    return result.stdout.toString().trim();
+  }
+  function project(path: string) {
+    const dir = join(root, path);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "AGENTS.md"), "");
+    return dir;
+  }
+  function paths() {
+    return JSON.parse(brief("ls", "--json")).map((entry: { path: string }) => entry.path);
+  }
+  try {
+    project("work");
+    project("work/ignored");
+    const alpha = project("work/projects/alpha");
+    const beta = project("personal/beta");
+    project("personal/alpha");
+    brief("add", "work");
+    brief("config", "add", "roots", "work");
+    brief("config", "add", "roots", "personal");
+    brief("add", "personal");
+    expect(JSON.parse(brief("config", "get", "roots"))).toEqual([
+      join(root, "work/projects"),
+      join(root, "personal"),
+    ]);
+    expect(paths()).toEqual([alpha, beta]);
+    const gamma = project("personal/gamma");
+    const local = project("home/projects/alpha");
+    expect(paths()).toEqual([local, beta, gamma]);
+    const single = project("solo/alpha");
+    brief("add", "solo/alpha");
+    expect(paths()).toEqual([single, beta, gamma]);
+    env.BRIEF_HOME = join(root, "new-home");
+    expect(paths()).toEqual([alpha, beta, gamma]);
+    brief("config", "remove", "roots", "work");
+    expect(paths()).toEqual([join(root, "personal/alpha"), beta, gamma]);
+    brief("config", "unset", "roots");
+    expect(paths()).toEqual([]);
+    mkdirSync(join(root, "empty"));
+    expect(() => brief("add", "empty")).toThrow("No projects");
+    brief("config", "add", "roots", "empty");
+    const delta = project("empty/delta");
+    expect(paths()).toEqual([delta]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
 });

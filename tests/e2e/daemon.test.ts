@@ -45,6 +45,7 @@ test("the daemon resumes pending wake-ups after a restart", async () => {
   } = process.env;
   const env = {
     ...inherited,
+    XDG_CONFIG_HOME: join(root, "config"),
     BRIEF_HOME: home,
     BRIEF_HARNESS: stub,
     BRIEF_PROJECT_DIR: a,

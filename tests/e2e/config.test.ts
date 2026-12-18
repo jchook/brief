@@ -38,12 +38,16 @@ test("user defaults persist across commands and environment overrides are tempor
     expect(brief("init", "trainer", "Review my workouts.")).toBe(join(home, "projects", "trainer"));
     env.BRIEF_HOME = join(root, "override");
     env.BRIEF_HARNESS = "custom";
-    expect(JSON.parse(brief("config"))).toEqual({ home: env.BRIEF_HOME, harness: "custom" });
+    expect(JSON.parse(brief("config"))).toEqual({
+      home: env.BRIEF_HOME,
+      harness: "custom",
+      roots: [],
+    });
     expect(brief("ls", "--json")).toBe("[]");
     env.BRIEF_HOME = env.BRIEF_HARNESS = "";
-    expect(JSON.parse(brief("config"))).toEqual({ home, harness: "pi" });
+    expect(JSON.parse(brief("config"))).toEqual({ home, harness: "pi", roots: [] });
     brief("config", "unset", "home");
-    expect(JSON.parse(brief("config"))).toEqual({ home: defaultHome, harness: "pi" });
+    expect(JSON.parse(brief("config"))).toEqual({ home: defaultHome, harness: "pi", roots: [] });
     writeFileSync(file, "{");
     const invalid = run("ls");
     expect(invalid.exitCode).not.toBe(0);

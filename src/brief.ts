@@ -14,7 +14,16 @@ import { manual, harnessExecutable, beforeRun } from "./launch.ts";
 
 import { weekly } from "./scheduling/schedule.ts";
 
-import { configKey, configPath, harness, home, initConfig, setConfig } from "./config.ts";
+import {
+  configKey,
+  configPath,
+  harness,
+  home,
+  initConfig,
+  removeRoot,
+  roots,
+  setConfig,
+} from "./config.ts";
 
 const brief = new Brief();
 const show = (value: unknown) => console.log(JSON.stringify(value, null, 2));
@@ -145,7 +154,7 @@ Get started
     console.log(blocks.join("\n\n"));
   })
 
-  .command("add <path:file>", "Register an existing project directory.")
+  .command("add <path:file>", "Register a Brief home, a directory of projects, or one project.")
   .action(async (_, path) => {
     await register(path);
   })
@@ -248,8 +257,8 @@ Get started
   .command(
     "config",
     new Command()
-      .description("Manage user defaults for home and harness. Environment variables take precedence.")
-      .action(() => show({ home, harness: harness() }))
+      .description("Manage home, harness and project roots. Environment variables take precedence.")
+      .action(() => show({ home, harness: harness(), roots: roots() }))
 
       .command("init", "Write a default configuration without replacing an existing file.")
       .action(() => {
@@ -257,13 +266,34 @@ Get started
         console.log(configPath);
       })
 
-      .command("get <key:string>", "Print the effective home or harness.")
-      .action((_, key) => console.log(configKey(key) === "home" ? home : harness()))
+      .command("get <key:string>", "Print home, harness or roots.")
+      .action((_, key) => {
+        if (configKey(key) === "roots") return show(roots());
+        console.log(key === "home" ? home : harness());
+      })
+
+      .command(
+        "add <key:string> <path:file>",
+        "Add a directory with brief config add roots <path>.",
+      )
+      .action(async (_, key, path) => {
+        if (key !== "roots") throw new Error("Only roots supports add.");
+        await register(path, { rootOnly: true });
+      })
+
+      .command(
+        "remove <key:string> <path:file>",
+        "Remove a directory with brief config remove roots <path>.",
+      )
+      .action((_, key, path) => {
+        if (key !== "roots") throw new Error("Only roots supports remove.");
+        removeRoot(path);
+      })
 
       .command("set <key:string> <value:string>", "Save a home directory or harness executable.")
       .action((_, key, value) => setConfig(key, value))
 
-      .command("unset <key:string>", "Restore the default home or harness.")
+      .command("unset <key:string>", "Restore the default home, harness or roots.")
       .action((_, key) => setConfig(key)),
   )
 

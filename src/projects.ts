@@ -1,8 +1,7 @@
 import { appendFile, mkdir, readdir, readFile, stat } from "node:fs/promises";
-import { homedir } from "node:os";
 import { basename, isAbsolute, join, resolve } from "node:path";
 
-import { home } from "./config.ts";
+import { addRoot, expand, home, roots } from "./config.ts";
 
 export { home };
 export const projects = join(home, "projects");
@@ -22,7 +21,7 @@ async function optionalText(path: string) {
 }
 
 function absolutePath(path: string) {
-  return path.startsWith("~/") ? join(homedir(), path.slice(2)) : resolve(path);
+  return resolve(expand(path));
 }
 
 async function registeredPaths() {
@@ -35,6 +34,15 @@ async function registeredPaths() {
   });
 }
 
+async function isProject(dir: string) {
+  try {
+    return (await stat(join(dir, "AGENTS.md"))).isFile();
+  } catch (error) {
+    if (missing(error) || (error as NodeJS.ErrnoException).code === "ENOTDIR") return false;
+    throw error;
+  }
+}
+
 async function scan(root: string) {
   try {
     const entries = await readdir(root, { withFileTypes: true });
@@ -42,24 +50,27 @@ async function scan(root: string) {
     for (const entry of entries) {
       if (!entry.isDirectory() && !entry.isSymbolicLink()) continue;
       const dir = join(root, entry.name);
-      if (await Bun.file(join(dir, "AGENTS.md")).exists()) dirs.push(dir);
+      if (await isProject(dir)) dirs.push(dir);
     }
     return dirs.sort();
   } catch (error) {
-    if (missing(error)) return [];
+    if (missing(error) || (error as NodeJS.ErrnoException).code === "ENOTDIR") return [];
     throw error;
   }
 }
 
 export async function catalog() {
   const paths = new Map<string, string>();
+  const addedRoots = new Set(roots());
+  addedRoots.delete(projects);
   const groups = await Promise.all([
     registeredPaths(),
     scan(projects),
+    ...Array.from(addedRoots, scan),
     scan(join(import.meta.dir, "..", "projects")),
   ]);
 
-  // When names overlap, prefer registered paths, then projects in the Brief home.
+  // Explicit registrations and local projects take precedence over added roots.
   for (const group of groups) {
     for (const dir of group) {
       const name = basename(dir);
@@ -69,14 +80,29 @@ export async function catalog() {
   return paths;
 }
 
-export async function register(path: string) {
+async function findRoot(dir: string, explicit: boolean) {
+  const nested = join(dir, "projects");
+  if ((await scan(nested)).length) return nested;
+  if (explicit) {
+    if (!(await stat(dir)).isDirectory()) throw new Error(`Expected a directory: ${dir}`);
+    return dir;
+  }
+  if ((await scan(dir)).length) return dir;
+}
+
+export async function register(path: string, { rootOnly = false } = {}) {
   const dir = absolutePath(path);
   if (/[\r\n]/.test(dir) || !basename(dir)) throw new Error("Invalid project path.");
-  if (!(await stat(join(dir, "AGENTS.md"))).isFile())
-    throw new Error(`Expected AGENTS.md in ${dir}`);
 
-  const registered = await registeredPaths();
-  if (!registered.includes(dir)) {
+  const root = await findRoot(dir, rootOnly);
+  if (root) {
+    addRoot(root);
+    console.log(root);
+    return;
+  }
+
+  if (!(await isProject(dir))) throw new Error(`No projects or AGENTS.md found in ${dir}`);
+  if (!(await registeredPaths()).includes(dir)) {
     await mkdir(home, { recursive: true });
     await appendFile(registry, "\n" + dir + "\n", { mode: 0o600 });
   }
